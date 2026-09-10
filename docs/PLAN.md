@@ -141,7 +141,7 @@ System prompt: personal finance analyst, EUR, cites accounts and ranges used, ne
 
 **M4 — Smart analysis. Done 2026-09-10.** Categorization (batched names), recurring detection, insights, anomalies, read-only SQL tool.
 
-**M5 — Ship.** Network allow-list, CSP, wipe-data, auto-update, macOS signing + notarization, Windows build, CI from `sourcegeek-desktop`, README with the trust model, Vercel landing page.
+**M5 — Ship. Done 2026-09-10 except: Apple signing secrets in CI, Vercel deploy of site/, flipping the repo public.** Network allow-list, CSP, wipe-data, auto-update, macOS signing + notarization, Windows build, CI from `sourcegeek-desktop`, README with the trust model, Vercel landing page.
 
 ---
 
