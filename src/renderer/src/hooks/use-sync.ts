@@ -22,6 +22,7 @@ export function useSyncProgress(): SyncProgress | null {
         void queryClient.invalidateQueries({ queryKey: queryKeys.bunqStatus })
         void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         void queryClient.invalidateQueries({ queryKey: ['transactions'] })
+        void queryClient.invalidateQueries({ queryKey: ['analysis'] })
       } else if (next.phase === 'payments' && next.fetched > 0) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
       }

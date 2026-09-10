@@ -135,7 +135,7 @@ System prompt: personal finance analyst, EUR, cites accounts and ranges used, ne
 
 **M1 — bunq in main. Done 2026-09-10, verified against sandbox.** keychain, RSA signing, installation/device/session flow with persistence, accounts + payments sync with pagination and backoff, sandbox mode, IPC surface, Connect flow UI. Verify outbound hosts.
 
-**M2 — Overview.** Balances, month compare, transactions table, sparklines, sync UX.
+**M2 — Overview. Done 2026-09-10.** Balances, month compare, transactions table, sparklines, sync UX.
 
 **M3 — Chat.** Provider key settings, IPC streaming transport, tools, AI Elements UI, disclosure panel, local threads, local-only mode.
 

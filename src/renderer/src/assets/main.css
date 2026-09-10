@@ -36,6 +36,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* Data-viz series colours (validated categorical slots 1 and 2). */
+  --viz-income: #2a78d6;
+  --viz-spending: #eb6834;
+  /* Same hue stepped for the dark primary card the total sits on. */
+  --viz-income-inverse: #86b6ef;
 }
 
 .dark {
@@ -70,6 +75,9 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --viz-income: #3987e5;
+  --viz-spending: #d95926;
+  --viz-income-inverse: #9ec5f4;
 }
 
 @theme inline {

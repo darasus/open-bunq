@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import {
   IPC,
   type AccountLabel,
+  type AnalysisScope,
   type AppInfo,
   type BunqEnvironment,
   type BunqStatus,
@@ -20,6 +21,7 @@ import {
 import { isSyncing, runSync, wipeFinancialData } from './bunq/sync'
 import { getDbPath } from './db'
 import { listAccounts, listTransactions, setAccountLabel } from './queries'
+import { balanceHistory, monthlySummary, topCounterparties } from './analysis'
 import { getSetting, setSetting } from './settings'
 
 const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'doc.bunq.com', 'www.bunq.com'])
@@ -123,8 +125,35 @@ export function registerIpc(): void {
     listTransactions({
       accountId: typeof query?.accountId === 'number' ? query.accountId : undefined,
       label: query?.label === 'personal' || query?.label === 'business' ? query.label : undefined,
+      search:
+        typeof query?.search === 'string' && query.search.trim() ? query.search.trim() : undefined,
+      from: typeof query?.from === 'number' ? query.from : undefined,
+      to: typeof query?.to === 'number' ? query.to : undefined,
       limit: typeof query?.limit === 'number' ? query.limit : 50,
       offset: typeof query?.offset === 'number' ? query.offset : 0
     })
+  )
+
+  const scopeOf = (input: { scope?: AnalysisScope }): AnalysisScope => ({
+    accountId: typeof input?.scope?.accountId === 'number' ? input.scope.accountId : undefined,
+    label:
+      input?.scope?.label === 'personal' || input?.scope?.label === 'business'
+        ? input.scope.label
+        : undefined
+  })
+  ipcMain.handle(IPC.analysis.monthly, (_event, input: { scope: AnalysisScope; months: number }) =>
+    monthlySummary(scopeOf(input), Math.min(Math.max(Number(input?.months) || 6, 1), 36))
+  )
+  ipcMain.handle(
+    IPC.analysis.balanceHistory,
+    (_event, input: { scope: AnalysisScope; days: number }) =>
+      balanceHistory(scopeOf(input), Math.min(Math.max(Number(input?.days) || 30, 2), 730))
+  )
+  ipcMain.handle(
+    IPC.analysis.topCounterparties,
+    (_event, input: { scope: AnalysisScope; month: string; limit: number }) => {
+      if (!/^\d{4}-\d{2}$/.test(String(input?.month))) throw new Error('month must be YYYY-MM')
+      return topCounterparties(scopeOf(input), input.month, Number(input?.limit) || 8)
+    }
   )
 }

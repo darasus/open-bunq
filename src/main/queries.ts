@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, like, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { AccountLabel, AccountRow, TransactionQuery, TransactionRow } from '../shared/ipc'
 import { getDb } from './db'
 import { account, transaction } from './db/schema'
@@ -47,7 +47,19 @@ export function listTransactions(query: TransactionQuery): {
       )
     )
   }
+  if (query.search) {
+    const pattern = `%${query.search.replace(/[%_]/g, '')}%`
+    filters.push(
+      or(like(transaction.counterpartyName, pattern), like(transaction.description, pattern))!
+    )
+  }
+  if (query.from) filters.push(gte(transaction.createdAt, query.from))
+  if (query.to) filters.push(lt(transaction.createdAt, query.to))
   const where = filters.length > 0 ? and(...filters) : undefined
+  const ownIbans = db
+    .select({ iban: account.iban })
+    .from(account)
+    .where(sql`${account.iban} IS NOT NULL`)
   const limit = Math.min(Math.max(query.limit, 1), 500)
 
   const rows = db
@@ -62,6 +74,7 @@ export function listTransactions(query: TransactionQuery): {
       subType: transaction.subType,
       counterpartyName: transaction.counterpartyName,
       counterpartyIban: transaction.counterpartyIban,
+      internal: sql<boolean>`${transaction.counterpartyIban} IN ${ownIbans}`.mapWith(Boolean),
       createdAt: transaction.createdAt
     })
     .from(transaction)

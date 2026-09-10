@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
   type AccountLabel,
+  type AnalysisScope,
   type BunqEnvironment,
   type OpenBunqApi,
   type SettingKey,
@@ -44,6 +45,14 @@ const api: OpenBunqApi = {
   },
   transactions: {
     list: (query: TransactionQuery) => ipcRenderer.invoke(IPC.transactions.list, query)
+  },
+  analysis: {
+    monthly: (input: { scope: AnalysisScope; months: number }) =>
+      ipcRenderer.invoke(IPC.analysis.monthly, input),
+    balanceHistory: (input: { scope: AnalysisScope; days: number }) =>
+      ipcRenderer.invoke(IPC.analysis.balanceHistory, input),
+    topCounterparties: (input: { scope: AnalysisScope; month: string; limit: number }) =>
+      ipcRenderer.invoke(IPC.analysis.topCounterparties, input)
   }
 }
 

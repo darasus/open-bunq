@@ -1,12 +1,17 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
-import type { AccountLabel, AccountRow } from '@shared/ipc'
+import { ArrowLeftRight, Loader2, Search, X } from 'lucide-react'
+import type { AccountLabel, AccountRow, AnalysisScope } from '@shared/ipc'
 import { AccountLabelToggle, LABELS } from '@/components/account-label'
+import { CashflowChart } from '@/components/charts/cashflow-chart'
+import { Sparkline } from '@/components/charts/sparkline'
+import { MonthCompare } from '@/components/month-compare'
 import { PageHeader } from '@/components/page-header'
+import { TopCounterparties } from '@/components/top-counterparties'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -15,6 +20,7 @@ import {
   TableHeader,
   TableRow
 } from '@/components/ui/table'
+import { monthKey, useBalanceHistory, useMonthly, useTopCounterparties } from '@/hooks/use-analysis'
 import {
   progressLabel,
   queryKeys,
@@ -27,6 +33,36 @@ import { cn } from '@/lib/utils'
 
 const PAGE = 50
 type Scope = 'all' | AccountLabel
+type Period = 'month' | 'lastMonth' | '90d' | 'all'
+
+const PERIODS: { key: Period; label: string }[] = [
+  { key: 'month', label: 'This month' },
+  { key: 'lastMonth', label: 'Last month' },
+  { key: '90d', label: '90 days' },
+  { key: 'all', label: 'All' }
+]
+
+function periodRange(period: Period): { from?: number; to?: number } {
+  const now = new Date()
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
+  switch (period) {
+    case 'month':
+      return { from: startOfMonth }
+    case 'lastMonth':
+      return {
+        from: new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(),
+        to: startOfMonth
+      }
+    case '90d': {
+      const from = new Date(now)
+      from.setDate(from.getDate() - 90)
+      from.setHours(0, 0, 0, 0)
+      return { from: from.getTime() }
+    }
+    default:
+      return {}
+  }
+}
 
 function sumByCurrency(accounts: AccountRow[]): string {
   const totals = new Map<string, number>()
@@ -45,13 +81,34 @@ export function OverviewPage(): React.JSX.Element {
     queryKey: queryKeys.accounts,
     queryFn: () => window.openbunq.accounts.list()
   })
+
   const [scope, setScope] = useState<Scope>('all')
   const [accountId, setAccountId] = useState<number | undefined>(undefined)
+  const [period, setPeriod] = useState<Period>('month')
+  const [search, setSearch] = useState('')
   const [offset, setOffset] = useState(0)
+
   const label = scope === 'all' ? undefined : scope
+  const analysisScope = useMemo<AnalysisScope>(() => ({ accountId, label }), [accountId, label])
+  const currency = accounts.data?.find((a) => a.id === accountId)?.currency ?? 'EUR'
+  const thisMonth = monthKey(new Date())
+
+  const monthly = useMonthly(analysisScope, 6)
+  const history = useBalanceHistory(analysisScope, 90)
+  const top = useTopCounterparties(analysisScope, thisMonth, 8)
+
+  const range = periodRange(period)
   const transactions = useQuery({
-    queryKey: [...queryKeys.transactions(accountId, offset), scope],
-    queryFn: () => window.openbunq.transactions.list({ accountId, label, limit: PAGE, offset }),
+    queryKey: [...queryKeys.transactions(accountId, offset), scope, period, search],
+    queryFn: () =>
+      window.openbunq.transactions.list({
+        accountId,
+        label,
+        search: search || undefined,
+        ...range,
+        limit: PAGE,
+        offset
+      }),
     placeholderData: (previous) => previous
   })
 
@@ -83,10 +140,16 @@ export function OverviewPage(): React.JSX.Element {
   const visible = scope === 'all' ? active : active.filter((a) => a.label === scope)
   const selected = visible.find((a) => a.id === accountId)
 
+  const resetPaging = (): void => setOffset(0)
   const selectScope = (next: Scope): void => {
     setScope(next)
     setAccountId(undefined)
-    setOffset(0)
+    resetPaging()
+  }
+  const pickCounterparty = (name: string): void => {
+    setSearch(name)
+    setPeriod('month')
+    resetPaging()
   }
 
   return (
@@ -105,7 +168,7 @@ export function OverviewPage(): React.JSX.Element {
       </PageHeader>
 
       {hasBoth ? (
-        <div className="mb-4 flex gap-1 rounded-lg bg-muted p-1 w-fit">
+        <div className="mb-4 flex w-fit gap-1 rounded-lg bg-muted p-1">
           {(['all', 'personal', 'business'] as const).map((s) => (
             <button
               key={s}
@@ -114,7 +177,7 @@ export function OverviewPage(): React.JSX.Element {
               className={cn(
                 'rounded-md px-3 py-1 text-sm transition-colors',
                 scope === s
-                  ? 'bg-background shadow-sm font-medium'
+                  ? 'bg-background font-medium shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -128,20 +191,27 @@ export function OverviewPage(): React.JSX.Element {
         <Card className="bg-primary text-primary-foreground">
           <CardHeader>
             <CardDescription className="text-primary-foreground/70">
-              {scope === 'all' ? 'Total balance' : `${LABELS[scope].text} balance`}
+              {selected
+                ? selected.name
+                : scope === 'all'
+                  ? 'Total balance'
+                  : `${LABELS[scope].text} balance`}
             </CardDescription>
-            <CardTitle className="text-2xl tabular-nums">{sumByCurrency(visible)}</CardTitle>
+            <CardTitle className="text-2xl tabular-nums">
+              {selected
+                ? formatMoney(selected.balanceCents, selected.currency)
+                : sumByCurrency(visible)}
+            </CardTitle>
           </CardHeader>
-          <CardContent className="text-xs text-primary-foreground/70">
-            {scope === 'all' && hasBoth ? (
-              <>
+          <CardContent className="space-y-2 text-xs text-primary-foreground/70">
+            <Sparkline points={history.data ?? []} currency={currency} tone="inverse" />
+            {scope === 'all' && hasBoth && !selected ? (
+              <div>
                 Personal {sumByCurrency(active.filter((a) => a.label === 'personal'))} · Business{' '}
                 {sumByCurrency(active.filter((a) => a.label === 'business'))}
-              </>
+              </div>
             ) : (
-              <>
-                {visible.length} active account{visible.length === 1 ? '' : 's'}
-              </>
+              <div>Last 90 days</div>
             )}
           </CardContent>
         </Card>
@@ -152,20 +222,88 @@ export function OverviewPage(): React.JSX.Element {
             selected={accountId === a.id}
             onSelect={() => {
               setAccountId(accountId === a.id ? undefined : a.id)
-              setOffset(0)
+              resetPaging()
             }}
           />
         ))}
       </div>
 
+      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+        <div className="space-y-4 xl:col-span-2">
+          <MonthCompare months={monthly.data ?? []} currency={currency} />
+          <Card>
+            <CardHeader>
+              <CardDescription>Cash flow</CardDescription>
+              <CardTitle className="text-base">Income and spending, last 6 months</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CashflowChart months={monthly.data ?? []} currency={currency} />
+            </CardContent>
+          </Card>
+        </div>
+        <TopCounterparties
+          rows={top.data ?? []}
+          month={thisMonth}
+          currency={currency}
+          onPick={pickCounterparty}
+        />
+      </div>
+
       <div className="mt-8">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-medium">
             Transactions{selected ? ` · ${selected.name}` : ''}
           </h2>
-          <span className="text-xs text-muted-foreground">
-            {transactions.data ? `${transactions.data.total.toLocaleString('nl-NL')} total` : ''}
-          </span>
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  resetPaging()
+                }}
+                placeholder="Search counterparty or description"
+                className="h-8 w-64 pl-7 pr-7 text-xs"
+              />
+              {search ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('')
+                    resetPaging()
+                  }}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : null}
+            </div>
+            <div className="flex gap-1 rounded-lg bg-muted p-0.5">
+              {PERIODS.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => {
+                    setPeriod(p.key)
+                    resetPaging()
+                  }}
+                  className={cn(
+                    'rounded-md px-2 py-1 text-xs transition-colors',
+                    period === p.key
+                      ? 'bg-background font-medium shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {transactions.data ? `${transactions.data.total.toLocaleString('nl-NL')} total` : ''}
+            </span>
+          </div>
         </div>
         <div className="overflow-hidden rounded-lg border">
           <Table>
@@ -182,7 +320,7 @@ export function OverviewPage(): React.JSX.Element {
               {transactions.data?.rows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                    {syncing ? 'Syncing…' : 'No transactions yet.'}
+                    {syncing ? 'Syncing…' : 'No transactions match.'}
                   </TableCell>
                 </TableRow>
               ) : null}
@@ -191,7 +329,20 @@ export function OverviewPage(): React.JSX.Element {
                   <TableCell className="text-muted-foreground tabular-nums">
                     {formatDate(t.createdAt)}
                   </TableCell>
-                  <TableCell className="font-medium">{t.counterpartyName || '—'}</TableCell>
+                  <TableCell className="font-medium">
+                    <span className="flex items-center gap-1.5">
+                      {t.counterpartyName || '—'}
+                      {t.internal ? (
+                        <span
+                          className="inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground"
+                          title="Transfer between your own accounts. Not counted as income or spending."
+                        >
+                          <ArrowLeftRight className="size-3" />
+                          transfer
+                        </span>
+                      ) : null}
+                    </span>
+                  </TableCell>
                   <TableCell className="max-w-md truncate text-muted-foreground">
                     {t.description}
                   </TableCell>
@@ -203,7 +354,7 @@ export function OverviewPage(): React.JSX.Element {
                   <TableCell
                     className={cn(
                       'text-right tabular-nums',
-                      t.amountCents > 0 && 'text-emerald-600'
+                      t.amountCents > 0 && !t.internal && 'text-emerald-600'
                     )}
                   >
                     {formatMoney(t.amountCents, t.currency)}
@@ -247,6 +398,7 @@ function AccountCard({
   selected: boolean
   onSelect: () => void
 }): React.JSX.Element {
+  const history = useBalanceHistory({ accountId: account.id }, 90)
   return (
     <Card
       role="button"
@@ -274,11 +426,14 @@ function AccountCard({
           {formatMoney(account.balanceCents, account.currency)}
         </CardTitle>
       </CardHeader>
-      <CardContent className="text-xs text-muted-foreground">
-        <span className="select-text font-mono">{formatIban(account.iban)}</span>
-        {!account.backfillDone ? (
-          <span className="ml-2 text-amber-600">history loading…</span>
-        ) : null}
+      <CardContent className="space-y-2 text-xs text-muted-foreground">
+        <Sparkline points={history.data ?? []} currency={account.currency} />
+        <div>
+          <span className="select-text font-mono">{formatIban(account.iban)}</span>
+          {!account.backfillDone ? (
+            <span className="ml-2 text-amber-600">history loading…</span>
+          ) : null}
+        </div>
       </CardContent>
     </Card>
   )

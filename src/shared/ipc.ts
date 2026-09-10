@@ -65,15 +65,37 @@ export type TransactionRow = {
   subType: string | null
   counterpartyName: string
   counterpartyIban: string | null
+  /** True when the counterparty is one of the user's own accounts. */
+  internal: boolean
   createdAt: number
 }
 
 export type TransactionQuery = {
   accountId?: number
   label?: AccountLabel
+  /** Case-insensitive match on counterparty or description. */
+  search?: string
+  /** Inclusive lower bound, ms since epoch. */
+  from?: number
+  /** Exclusive upper bound, ms since epoch. */
+  to?: number
   limit: number
   offset: number
 }
+
+export type AnalysisScope = { accountId?: number; label?: AccountLabel }
+
+export type MonthSummary = {
+  /** "2026-09" */
+  month: string
+  incomeCents: number
+  spendingCents: number
+  netCents: number
+}
+
+export type BalancePoint = { day: string; balanceCents: number }
+
+export type CounterpartyTotal = { name: string; spentCents: number; count: number }
 
 export type OpenBunqApi = {
   app: {
@@ -106,6 +128,15 @@ export type OpenBunqApi = {
   transactions: {
     list(query: TransactionQuery): Promise<{ rows: TransactionRow[]; total: number }>
   }
+  analysis: {
+    monthly(input: { scope: AnalysisScope; months: number }): Promise<MonthSummary[]>
+    balanceHistory(input: { scope: AnalysisScope; days: number }): Promise<BalancePoint[]>
+    topCounterparties(input: {
+      scope: AnalysisScope
+      month: string
+      limit: number
+    }): Promise<CounterpartyTotal[]>
+  }
 }
 
 /** IPC channel names. One per method, prefixed by domain. */
@@ -134,5 +165,10 @@ export const IPC = {
   },
   transactions: {
     list: 'transactions:list'
+  },
+  analysis: {
+    monthly: 'analysis:monthly',
+    balanceHistory: 'analysis:balanceHistory',
+    topCounterparties: 'analysis:topCounterparties'
   }
 } as const
