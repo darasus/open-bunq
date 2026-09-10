@@ -1,0 +1,32 @@
+import { useQuery } from '@tanstack/react-query'
+import { PageHeader } from '@/components/page-header'
+import { Button } from '@/components/ui/button'
+
+export function SettingsPage(): React.JSX.Element {
+  const info = useQuery({ queryKey: ['app-info'], queryFn: () => window.openbunq.app.getInfo() })
+
+  return (
+    <>
+      <PageHeader title="Settings" />
+      <section className="space-y-3">
+        <h2 className="text-sm font-medium">Storage</h2>
+        <p className="text-sm text-muted-foreground">
+          All data is stored in a single SQLite file on this computer. Delete the file to remove
+          everything.
+        </p>
+        <code className="block select-text rounded-md bg-muted px-3 py-2 text-xs">
+          {info.data?.dbPath ?? '…'}
+        </code>
+        <Button variant="outline" size="sm" onClick={() => window.openbunq.app.openDataDir()}>
+          Reveal data folder
+        </Button>
+      </section>
+      <section className="mt-8 space-y-3">
+        <h2 className="text-sm font-medium">About</h2>
+        <p className="text-sm text-muted-foreground">
+          open-bunq {info.data?.version ?? ''} · {info.data?.platform ?? ''}
+        </p>
+      </section>
+    </>
+  )
+}

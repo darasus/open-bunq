@@ -1,0 +1,45 @@
+import {
+  createHashHistory,
+  createRootRoute,
+  createRoute,
+  createRouter
+} from '@tanstack/react-router'
+import { AppShell } from './components/app-shell'
+import { OverviewPage } from './routes/overview'
+import { ChatPage } from './routes/chat'
+import { PrivacyPage } from './routes/privacy'
+import { SettingsPage } from './routes/settings'
+
+const rootRoute = createRootRoute({ component: AppShell })
+
+const overviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  component: OverviewPage
+})
+const chatRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/chat',
+  component: ChatPage
+})
+const privacyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/privacy',
+  component: PrivacyPage
+})
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: SettingsPage
+})
+
+const routeTree = rootRoute.addChildren([overviewRoute, chatRoute, privacyRoute, settingsRoute])
+
+// Hash history: the packaged app is served from file://, so path-based routing has nothing to resolve.
+export const router = createRouter({ routeTree, history: createHashHistory() })
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}
