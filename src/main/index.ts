@@ -6,6 +6,7 @@ import { registerIpc, syncWithBroadcast } from './ipc'
 import { closeDb, getDb } from './db'
 import { failInterruptedSyncs } from './bunq/sync'
 import { closeReadonlyDb } from './ai/readonly-sql'
+import { lockDownMainNetwork } from './network'
 
 /**
  * The renderer must never talk to the network. Its only job is to render what
@@ -74,6 +75,7 @@ app.whenReady().then(() => {
 
   lockDownRendererNetwork()
   getDb() // opens the SQLite file and applies pending migrations
+  lockDownMainNetwork() // needs settings (local-only mode), so after the database
   failInterruptedSyncs()
   registerIpc()
   createWindow()

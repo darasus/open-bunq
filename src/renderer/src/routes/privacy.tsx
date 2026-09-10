@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { WipeEverythingButton } from '@/components/danger-zone'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 
@@ -22,6 +24,10 @@ const rows: { data: string; where: string; leaves: string }[] = [
 ]
 
 export function PrivacyPage(): React.JSX.Element {
+  const hosts = useQuery({
+    queryKey: ['allowed-hosts'],
+    queryFn: () => window.openbunq.app.allowedHosts()
+  })
   return (
     <>
       <PageHeader
@@ -52,6 +58,11 @@ export function PrivacyPage(): React.JSX.Element {
 
       <h2 className="mt-8 text-sm font-medium">Enforced, not just promised</h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+        <li>
+          The app can only reach these hosts; every other request is refused before it leaves:{' '}
+          <code className="select-text text-xs">{(hosts.data ?? []).join(', ')}</code>. The
+          Anthropic host is blocked too while local-only mode is on.
+        </li>
         <li>The window that renders this UI is sandboxed and blocked from the network entirely.</li>
         <li>
           Every chat tool call shows the exact data that was sent to the AI, before you read the
@@ -79,7 +90,8 @@ export function PrivacyPage(): React.JSX.Element {
         </li>
       </ul>
 
-      <div className="mt-8">
+      <div className="mt-8 flex flex-wrap items-start gap-6">
+        <WipeEverythingButton />
         <Button
           variant="outline"
           size="sm"

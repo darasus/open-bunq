@@ -20,7 +20,11 @@ const api: OpenBunqApi = {
   app: {
     getInfo: () => ipcRenderer.invoke(IPC.app.getInfo),
     openDataDir: () => ipcRenderer.invoke(IPC.app.openDataDir),
-    openExternal: (url: string) => ipcRenderer.invoke(IPC.app.openExternal, url)
+    openExternal: (url: string) => ipcRenderer.invoke(IPC.app.openExternal, url),
+    allowedHosts: () => ipcRenderer.invoke(IPC.app.allowedHosts),
+    wipeEverything: () => ipcRenderer.invoke(IPC.app.wipeEverything),
+    checkForUpdates: () => ipcRenderer.invoke(IPC.app.checkForUpdates),
+    installUpdate: () => ipcRenderer.invoke(IPC.app.installUpdate)
   },
   settings: {
     get: (key: SettingKey) => ipcRenderer.invoke(IPC.settings.get, key),

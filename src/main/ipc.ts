@@ -1,4 +1,6 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { existsSync, rmSync } from 'fs'
+import { join } from 'path'
 import {
   IPC,
   type AccountLabel,
@@ -22,7 +24,11 @@ import {
   requestSandboxTopUp
 } from './bunq/api'
 import { isSyncing, runSync, wipeFinancialData } from './bunq/sync'
-import { getDbPath } from './db'
+import { closeDb, getDbPath } from './db'
+import { closeReadonlyDb } from './ai/readonly-sql'
+import { deleteAllSecrets } from './keychain'
+import { ALLOWED_HOSTS } from './network'
+import { checkForUpdates, quitAndInstall } from './updater'
 import { listAccounts, listTransactions, setAccountLabel } from './queries'
 import {
   balanceHistory,
@@ -104,6 +110,39 @@ export function registerIpc(): void {
     if (parsed.protocol !== 'https:' || !ALLOWED_EXTERNAL_HOSTS.has(parsed.hostname)) return
     await shell.openExternal(parsed.toString())
   })
+
+  ipcMain.handle(IPC.app.allowedHosts, () => ALLOWED_HOSTS)
+
+  ipcMain.handle(IPC.app.wipeEverything, async (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const { response } = await dialog.showMessageBox(window ?? BrowserWindow.getAllWindows()[0], {
+      type: 'warning',
+      buttons: ['Wipe everything', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Wipe everything?',
+      message: 'Delete all local data?',
+      detail:
+        'This removes the bunq keys, the AI key, every synced account and transaction, and all chats from this computer, then restarts the app. bunq keeps its device registration; revoke the API key in the bunq app to fully cut access.'
+    })
+    if (response !== 0) return false
+    if (isSyncing()) throw new Error('Wait for the running sync to finish')
+    closeReadonlyDb()
+    closeDb()
+    deleteAllSecrets()
+    const dbPath = getDbPath()
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      if (existsSync(dbPath + suffix)) rmSync(dbPath + suffix)
+    }
+    const secrets = join(app.getPath('userData'), 'secrets.json')
+    if (existsSync(secrets)) rmSync(secrets)
+    app.relaunch()
+    app.exit(0)
+    return true
+  })
+
+  ipcMain.handle(IPC.app.checkForUpdates, () => checkForUpdates())
+  ipcMain.handle(IPC.app.installUpdate, () => quitAndInstall())
 
   ipcMain.handle(IPC.settings.get, (_event, key: SettingKey) => getSetting(key))
   ipcMain.handle(IPC.settings.set, (_event, key: SettingKey, value: string) => {

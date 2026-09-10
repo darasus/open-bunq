@@ -16,6 +16,12 @@ export type AppInfo = {
   dbPath: string
 }
 
+export type UpdateCheck =
+  | { status: 'disabled'; reason: string }
+  | { status: 'up-to-date'; version: string }
+  | { status: 'available'; version: string }
+  | { status: 'error'; message: string }
+
 export type SettingKey = 'bunq.backfillMonths' | 'ai.model' | 'ai.localOnly' | 'ai.autoCategorize'
 
 export type BunqEnvironment = 'sandbox' | 'production'
@@ -148,6 +154,12 @@ export type OpenBunqApi = {
     getInfo(): Promise<AppInfo>
     openDataDir(): Promise<void>
     openExternal(url: string): Promise<void>
+    /** Hosts the main process is allowed to contact. Shown on the Privacy page. */
+    allowedHosts(): Promise<string[]>
+    /** Asks for confirmation, then deletes the database, every secret, and relaunches. */
+    wipeEverything(): Promise<boolean>
+    checkForUpdates(): Promise<UpdateCheck>
+    installUpdate(): Promise<void>
   }
   settings: {
     get(key: SettingKey): Promise<string | null>
@@ -218,7 +230,11 @@ export const IPC = {
   app: {
     getInfo: 'app:getInfo',
     openDataDir: 'app:openDataDir',
-    openExternal: 'app:openExternal'
+    openExternal: 'app:openExternal',
+    allowedHosts: 'app:allowedHosts',
+    wipeEverything: 'app:wipeEverything',
+    checkForUpdates: 'app:checkForUpdates',
+    installUpdate: 'app:installUpdate'
   },
   settings: {
     get: 'settings:get',

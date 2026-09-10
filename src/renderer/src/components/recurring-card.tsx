@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { CalendarClock } from 'lucide-react'
 import type { RecurringItem } from '@shared/ipc'
 import { categoryLabel } from '@shared/categories'
@@ -23,7 +24,9 @@ export function RecurringCard({
   onPick: (name: string) => void
 }): React.JSX.Element {
   const monthly = rows.reduce((a, r) => a + r.monthlyCents, 0)
-  const soon = Date.now() + 7 * 86_400_000
+  // Snapshot the clock once per mount so render stays pure.
+  const [now] = useState(() => Date.now())
+  const soon = now + 7 * 86_400_000
   return (
     <Card>
       <CardHeader>
@@ -55,7 +58,7 @@ export function RecurringCard({
                   {r.nextExpectedAt <= soon ? (
                     <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] text-amber-600">
                       <CalendarClock className="size-3" />
-                      {r.nextExpectedAt < Date.now() ? 'due' : formatDate(r.nextExpectedAt)}
+                      {r.nextExpectedAt < now ? 'due' : formatDate(r.nextExpectedAt)}
                     </span>
                   ) : null}
                   <span className="shrink-0 tabular-nums text-muted-foreground">

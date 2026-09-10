@@ -29,7 +29,8 @@ mac:
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
-  # Enable once Apple credentials are configured in CI (see docs/PLAN.md M5).
+  # CI turns this on with --config.mac.notarize=true when APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD
+  # and APPLE_TEAM_ID are present. Unsigned local builds stay installable via right-click > Open.
   notarize: false
 dmg:
   artifactName: ${name}-${version}-${arch}.${ext}

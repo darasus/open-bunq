@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { AiSettingsCard } from '@/components/ai-settings-card'
 import { ConnectBunqCard } from '@/components/connect-bunq-card'
+import { WipeEverythingButton } from '@/components/danger-zone'
 import { PageHeader } from '@/components/page-header'
+import { UpdatesSection } from '@/components/updates-card'
 import { Button } from '@/components/ui/button'
 
 export function SettingsPage(): React.JSX.Element {
@@ -28,11 +30,11 @@ export function SettingsPage(): React.JSX.Element {
           </Button>
         </section>
 
+        <UpdatesSection version={info.data?.version ?? ''} />
+
         <section className="space-y-3">
-          <h2 className="text-sm font-medium">About</h2>
-          <p className="text-sm text-muted-foreground">
-            open-bunq {info.data?.version ?? ''} · {info.data?.platform ?? ''}
-          </p>
+          <h2 className="text-sm font-medium">Danger zone</h2>
+          <WipeEverythingButton />
         </section>
       </div>
     </>

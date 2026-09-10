@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>open-bunq</title>
+    <meta
+      name="description"
+      content="A privacy-first personal finance cockpit for bunq. Desktop app, no server, your keys stay in your keychain."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fcfcfb;
+        --fg: #0b0b0b;
+        --muted: #52514e;
+        --line: #e6e5e1;
+        --card: #ffffff;
+        --accent: #2a78d6;
+        --ok: #1f8a4c;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141413;
+          --fg: #f4f3ef;
+          --muted: #b2b1aa;
+          --line: #2b2b29;
+          --card: #1c1c1b;
+          --accent: #3987e5;
+          --ok: #3fb46f;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          16px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          Inter,
+          sans-serif;
+      }
+      main {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 72px 24px 96px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 56px;
+      }
+      header .mark {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--fg);
+      }
+      header strong {
+        font-size: 15px;
+        letter-spacing: -0.01em;
+      }
+      h1 {
+        font-size: clamp(34px, 6vw, 52px);
+        line-height: 1.05;
+        letter-spacing: -0.03em;
+        margin: 0 0 20px;
+        max-width: 14ch;
+      }
+      .lede {
+        font-size: 19px;
+        color: var(--muted);
+        max-width: 52ch;
+        margin: 0 0 32px;
+      }
+      .cta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 64px;
+      }
+      .btn {
+        display: inline-block;
+        padding: 12px 18px;
+        border-radius: 10px;
+        font-weight: 600;
+        text-decoration: none;
+        color: var(--bg);
+        background: var(--fg);
+      }
+      .btn.secondary {
+        background: transparent;
+        color: var(--fg);
+        border: 1px solid var(--line);
+      }
+      .note {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .promise {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--card);
+        padding: 22px 24px;
+        margin-bottom: 40px;
+      }
+      .promise p {
+        margin: 0;
+        font-size: 18px;
+      }
+      .promise .ok {
+        color: var(--ok);
+        font-weight: 600;
+      }
+      h2 {
+        font-size: 15px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin: 40px 0 14px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 12px;
+        border-top: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 500;
+        font-size: 13px;
+      }
+      ul {
+        padding-left: 20px;
+        color: var(--fg);
+      }
+      li {
+        margin: 6px 0;
+      }
+      footer {
+        margin-top: 64px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="mark"></div>
+        <strong>open-bunq</strong>
+      </header>
+
+      <h1>Your bunq data, understood. Never uploaded.</h1>
+      <p class="lede">
+        A desktop app that pulls your bunq accounts into a local database, shows you where the money
+        goes, and lets you ask questions in plain language. There is no open-bunq server.
+      </p>
+      <div class="cta">
+        <a class="btn" href="https://github.com/darasus/open-bunq/releases/latest"
+          >Download for macOS</a
+        >
+        <a class="btn secondary" href="https://github.com/darasus/open-bunq">Read the source</a>
+        <span class="note">Windows build on the releases page. Open source, MIT.</span>
+      </div>
+
+      <div class="promise">
+        <p>
+          <span class="ok">The promise:</span> your bunq keys and your transaction history never
+          leave your computer. The app talks to exactly two things: bunq, and the AI provider you
+          choose with your own key.
+        </p>
+      </div>
+
+      <h2>What it does</h2>
+      <ul>
+        <li>
+          <strong>Overview.</strong> Balances across every account, month-over-month comparison,
+          spending by category, recurring payments, and local insights.
+        </li>
+        <li>
+          <strong>Chat.</strong> Ask about your money. Tools run locally over your data, and every
+          call shows you exactly what the model received.
+        </li>
+        <li>
+          <strong>Personal and business.</strong> Accounts are labelled automatically and can be
+          flipped with one click.
+        </li>
+      </ul>
+
+      <h2>Where your data lives</h2>
+      <table>
+        <tr>
+          <th>Data</th>
+          <th>Where</th>
+          <th>Leaves your computer?</th>
+        </tr>
+        <tr>
+          <td>bunq API key, signing key, session</td>
+          <td>Your OS keychain</td>
+          <td>Only to bunq</td>
+        </tr>
+        <tr>
+          <td>Accounts, transactions, chats</td>
+          <td>A SQLite file on your disk</td>
+          <td>Never</td>
+        </tr>
+        <tr>
+          <td>What the AI sees</td>
+          <td>Shown per question</td>
+          <td>Only that tool result, to your own provider account</td>
+        </tr>
+        <tr>
+          <td>open-bunq server</td>
+          <td>Does not exist</td>
+          <td></td>
+        </tr>
+      </table>
+
+      <h2>Enforced, not promised</h2>
+      <ul>
+        <li>
+          The app can only reach api.bunq.com, api.anthropic.com and GitHub Releases. Every other
+          request is refused inside the app.
+        </li>
+        <li>The window that renders the UI is sandboxed and has no network access at all.</li>
+        <li>
+          Local-only mode blocks the AI host entirely. Wipe everything deletes keys, database and
+          chats in one click.
+        </li>
+        <li>
+          Verify it yourself: the code is public, and Little Snitch or <code>lsof</code> show the
+          connections.
+        </li>
+      </ul>
+
+      <footer>
+        Built by <a href="https://github.com/darasus">darasus</a>. Not affiliated with bunq.
+      </footer>
+    </main>
+  </body>
+</html>
