@@ -33,7 +33,7 @@ export function CategoryBadge({
     return (
       <select
         autoFocus
-        className="rounded border bg-background px-1 py-0.5 text-[11px]"
+        className="rounded-md border border-input bg-popover px-1 py-0.5 text-[11px]"
         value={category}
         onBlur={() => setEditing(false)}
         onChange={(e) => set.mutate(e.target.value as CategoryId)}
@@ -59,12 +59,12 @@ export function CategoryBadge({
       }}
       title={locked ? undefined : `Change category for ${counterparty}`}
       className={cn(
-        'inline-flex max-w-full items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground',
+        'inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors',
         !locked && 'hover:bg-accent hover:text-foreground'
       )}
     >
       <span
-        className="size-2 shrink-0 rounded-sm"
+        className="size-1.5 shrink-0 rounded-full"
         style={{ background: categoryColor(category) }}
       />
       <span className="truncate">{categoryLabel(category)}</span>

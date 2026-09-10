@@ -1,19 +1,19 @@
 /**
  * Fixed colour per category so a category never changes hue between charts or filters.
- * The eight most common spending categories take the eight validated categorical slots;
+ * The eight most common spending categories take eight distinct hues tuned for dark surfaces;
  * the long tail shares neutral greys and relies on its label (identity is never colour-alone).
  */
 const SLOT_COLORS: Record<string, string> = {
-  groceries: '#2a78d6',
-  dining: '#eb6834',
-  transport: '#1baf7a',
-  housing: '#eda100',
-  shopping: '#e87ba4',
-  subscriptions: '#008300',
-  utilities: '#4a3aa7',
-  insurance: '#e34948'
+  groceries: '#3ee0d3',
+  dining: '#ff6b6b',
+  transport: '#5b8cff',
+  housing: '#ffc857',
+  shopping: '#f47bd0',
+  subscriptions: '#b28cff',
+  utilities: '#7ce38b',
+  insurance: '#ff9b4a'
 }
-const NEUTRALS = ['#8a8a86', '#a5a5a1', '#6f6f6b', '#bdbdb8', '#55554f', '#cfcfcb']
+const NEUTRALS = ['#8a90a3', '#a3a9bb', '#6f7589', '#bcc1d0', '#585e72', '#cdd1dc']
 
 export function categoryColor(id: string): string {
   if (SLOT_COLORS[id]) return SLOT_COLORS[id]

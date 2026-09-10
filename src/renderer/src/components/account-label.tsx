@@ -5,8 +5,8 @@ import { queryKeys } from '@/hooks/use-sync'
 import { cn } from '@/lib/utils'
 
 export const LABELS: Record<Label, { text: string; icon: typeof User; className: string }> = {
-  personal: { text: 'Personal', icon: User, className: 'bg-sky-100 text-sky-800' },
-  business: { text: 'Business', icon: Briefcase, className: 'bg-violet-100 text-violet-800' }
+  personal: { text: 'Personal', icon: User, className: 'bg-blue/10 text-blue' },
+  business: { text: 'Business', icon: Briefcase, className: 'bg-violet/10 text-violet' }
 }
 
 export function AccountLabelBadge({ label }: { label: Label }): React.JSX.Element {
@@ -14,7 +14,7 @@ export function AccountLabelBadge({ label }: { label: Label }): React.JSX.Elemen
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium',
+        'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium',
         className
       )}
     >

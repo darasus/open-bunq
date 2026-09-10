@@ -8,7 +8,7 @@ export function InsightsCard({ rows }: { rows: Insight[] }): React.JSX.Element {
   return (
     <Card>
       <CardHeader>
-        <CardDescription>Insights</CardDescription>
+        <CardDescription className="eyebrow">Insights</CardDescription>
         <CardTitle className="text-base">This month so far</CardTitle>
       </CardHeader>
       <CardContent>
@@ -19,11 +19,15 @@ export function InsightsCard({ rows }: { rows: Insight[] }): React.JSX.Element {
         ) : (
           <ul className="space-y-3">
             {rows.map((i) => (
-              <li key={i.id} className="flex gap-2">
+              <li key={i.id} className="flex gap-2.5">
                 {i.severity === 'warn' ? (
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-warning/10">
+                    <AlertTriangle className="size-3.5 text-warning" />
+                  </span>
                 ) : (
-                  <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent">
+                    <Info className="size-3.5 text-muted-foreground" />
+                  </span>
                 )}
                 <div className="min-w-0">
                   <div className={cn('text-sm', i.severity === 'warn' && 'font-medium')}>
@@ -35,7 +39,7 @@ export function InsightsCard({ rows }: { rows: Insight[] }): React.JSX.Element {
             ))}
           </ul>
         )}
-        <p className="mt-4 text-[11px] text-muted-foreground">
+        <p className="mt-4 text-[11px] text-muted-foreground/70">
           Computed on this computer from your local history. Nothing is sent anywhere.
         </p>
       </CardContent>

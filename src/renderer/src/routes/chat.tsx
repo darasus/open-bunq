@@ -19,7 +19,7 @@ import {
   PromptInputTextarea
 } from '@/components/ai-elements/prompt-input'
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning'
-import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import { Suggestion } from '@/components/ai-elements/suggestion'
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from '@/components/ai-elements/tool'
 import { Button } from '@/components/ui/button'
 import { IpcChatTransport } from '@/lib/ipc-chat-transport'
@@ -85,8 +85,8 @@ export function ChatPage(): React.JSX.Element {
                 type="button"
                 onClick={() => void open(c.id)}
                 className={cn(
-                  'min-w-0 flex-1 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent',
-                  c.id === activeId && 'bg-accent font-medium'
+                  'min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent',
+                  c.id === activeId && 'bg-accent font-medium text-foreground'
                 )}
               >
                 <div className="truncate">{c.title}</div>
@@ -106,7 +106,7 @@ export function ChatPage(): React.JSX.Element {
           ))}
         </ul>
         <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground">
-          <ShieldCheck className="mt-0.5 size-3 shrink-0 text-emerald-600" />
+          <ShieldCheck className="mt-0.5 size-3 shrink-0 text-positive" />
           Chats are stored only on this computer. Each tool call shows exactly what was sent to the
           AI.
         </p>
@@ -114,7 +114,7 @@ export function ChatPage(): React.JSX.Element {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {blocked ? (
-          <div className="m-auto max-w-md rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+          <div className="glass m-auto max-w-md rounded-xl border-dashed p-8 text-center text-sm text-muted-foreground">
             {ai.data?.localOnly
               ? 'Local-only mode is on. The chat does not send anything to an AI provider while it is enabled.'
               : 'Add your Anthropic API key in Settings to use the chat. The key is stored in your OS keychain and only used to talk to Anthropic directly.'}
@@ -169,15 +169,25 @@ function ChatThread({
       <Conversation className="flex-1">
         <ConversationContent className="mx-auto max-w-3xl">
           {messages.length === 0 ? (
-            <ConversationEmptyState
-              title="Ask about your money"
-              description="Answers come from your local transaction history. Try one of these:"
-            >
-              <Suggestions className="mt-4">
+            <ConversationEmptyState className="min-h-[50vh]">
+              <div className="space-y-1">
+                <h3 className="text-base font-semibold tracking-tight text-foreground">
+                  Ask about your money
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Answers come from your local transaction history. Try one of these:
+                </p>
+              </div>
+              <div className="mt-2 flex max-w-xl flex-wrap justify-center gap-2">
                 {SUGGESTIONS.map((s) => (
-                  <Suggestion key={s} suggestion={s} onClick={ask} />
+                  <Suggestion
+                    key={s}
+                    suggestion={s}
+                    onClick={ask}
+                    className="h-auto whitespace-normal py-1.5 text-left font-normal text-muted-foreground hover:text-foreground"
+                  />
                 ))}
-              </Suggestions>
+              </div>
             </ConversationEmptyState>
           ) : null}
           {messages.map((m) => (
@@ -219,7 +229,7 @@ function ChatThread({
             </Message>
           ))}
           {error ? (
-            <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {errorMessage(error)}
             </p>
           ) : null}

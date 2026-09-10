@@ -29,10 +29,10 @@ function Delta({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-0.5 text-xs tabular-nums',
+        'num inline-flex items-center gap-0.5 text-xs',
         good === null && 'text-muted-foreground',
-        good === true && 'text-emerald-600',
-        good === false && 'text-rose-600'
+        good === true && 'text-positive',
+        good === false && 'text-negative'
       )}
     >
       <Icon className="size-3" />
@@ -67,21 +67,21 @@ export function MonthCompare({
   return (
     <Card>
       <CardHeader>
-        <CardDescription>This month</CardDescription>
+        <CardDescription className="eyebrow">This month</CardDescription>
         <CardTitle className="text-base">
           {monthLabel(current.month, 'long')}{' '}
-          <span className="font-normal text-muted-foreground">vs {monthLabel(previous.month)}</span>
+          <span className="font-normal text-muted-foreground">/ {monthLabel(previous.month)}</span>
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <dl className="grid grid-cols-3 gap-4">
+        <dl className="grid grid-cols-3 divide-x divide-border/60">
           {rows.map(({ label, key, goodWhenUp }) => (
-            <div key={key}>
-              <dt className="text-xs text-muted-foreground">{label}</dt>
+            <div key={key} className="px-4 first:pl-0 last:pr-0">
+              <dt className="eyebrow">{label}</dt>
               <dd
                 className={cn(
-                  'mt-1 text-lg font-semibold tabular-nums',
-                  key === 'netCents' && current[key] < 0 && 'text-rose-600'
+                  'num mt-1 text-xl font-semibold',
+                  key === 'netCents' && current[key] < 0 && 'text-negative'
                 )}
               >
                 {formatMoney(current[key], currency)}

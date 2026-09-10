@@ -35,18 +35,18 @@ export function PrivacyPage(): React.JSX.Element {
         description="open-bunq has no server. Your keys and your transaction history never leave this computer."
       />
 
-      <div className="overflow-hidden rounded-lg border">
+      <div className="glass animate-fade-up overflow-hidden rounded-xl">
         <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+          <thead className="bg-muted/30 text-left">
             <tr>
-              <th className="px-4 py-2 font-medium">Data</th>
-              <th className="px-4 py-2 font-medium">Where it lives</th>
-              <th className="px-4 py-2 font-medium">Leaves this computer?</th>
+              <th className="eyebrow px-4 py-2.5">Data</th>
+              <th className="eyebrow px-4 py-2.5">Where it lives</th>
+              <th className="eyebrow px-4 py-2.5">Leaves this computer?</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.data} className="border-t">
+              <tr key={r.data} className="border-t border-border/60">
                 <td className="px-4 py-2 font-medium">{r.data}</td>
                 <td className="px-4 py-2 text-muted-foreground">{r.where}</td>
                 <td className="px-4 py-2 text-muted-foreground">{r.leaves}</td>
@@ -56,12 +56,14 @@ export function PrivacyPage(): React.JSX.Element {
         </table>
       </div>
 
-      <h2 className="mt-8 text-sm font-medium">Enforced, not just promised</h2>
+      <h2 className="mt-8 text-sm font-semibold">Enforced, not just promised</h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
         <li>
           The app can only reach these hosts; every other request is refused before it leaves:{' '}
-          <code className="select-text text-xs">{(hosts.data ?? []).join(', ')}</code>. The
-          Anthropic host is blocked too while local-only mode is on.
+          <code className="select-text rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
+            {(hosts.data ?? []).join(', ')}
+          </code>
+          . The Anthropic host is blocked too while local-only mode is on.
         </li>
         <li>The window that renders this UI is sandboxed and blocked from the network entirely.</li>
         <li>
@@ -75,7 +77,7 @@ export function PrivacyPage(): React.JSX.Element {
         </li>
       </ul>
 
-      <h2 className="mt-8 text-sm font-medium">Honest limits</h2>
+      <h2 className="mt-8 text-sm font-semibold">Honest limits</h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
         <li>
           bunq requires wildcard IP permissions for a laptop that moves between networks, so your

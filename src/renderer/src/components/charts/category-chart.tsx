@@ -7,6 +7,7 @@ import { formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const TOP = 6
+const REST_COLOR = 'oklch(0.5 0.01 260)'
 
 /** Donut of this period's spending by category, with a ranked legend that doubles as a filter. */
 export function CategoryChart({
@@ -47,7 +48,7 @@ export function CategoryChart({
   return (
     <Card>
       <CardHeader>
-        <CardDescription>Spending by category</CardDescription>
+        <CardDescription className="eyebrow">Spending by category</CardDescription>
         <CardTitle className="text-base">{title}</CardTitle>
       </CardHeader>
       <CardContent>
@@ -71,7 +72,7 @@ export function CategoryChart({
                   {data.map((d) => (
                     <Cell
                       key={d.id}
-                      fill={d.id === '__rest' ? '#bdbdb8' : categoryColor(d.id)}
+                      fill={d.id === '__rest' ? REST_COLOR : categoryColor(d.id)}
                       opacity={active && active !== d.id ? 0.35 : 1}
                       cursor="pointer"
                       onClick={() =>
@@ -85,7 +86,7 @@ export function CategoryChart({
                     const p = payload?.[0]?.payload as (typeof data)[number] | undefined
                     if (!hover || !p) return null
                     return (
-                      <div className="rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md">
+                      <div className="glass rounded-md px-2.5 py-1.5 text-xs text-popover-foreground">
                         <div className="font-medium">{p.label}</div>
                         <div className="tabular-nums">
                           {formatMoney(p.value, currency)} · {Math.round((p.value / total) * 100)}%
@@ -96,10 +97,8 @@ export function CategoryChart({
                 />
               </PieChart>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-[10px] text-muted-foreground">Total</span>
-                <span className="text-sm font-semibold tabular-nums">
-                  {formatMoney(total, currency)}
-                </span>
+                <span className="eyebrow">Total</span>
+                <span className="num text-sm font-semibold">{formatMoney(total, currency)}</span>
               </div>
             </div>
             <ol className="min-w-0 flex-1 space-y-1">
@@ -110,19 +109,19 @@ export function CategoryChart({
                     disabled={d.id === '__rest'}
                     onClick={() => onPick(active === d.id ? undefined : d.id)}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent',
-                      active === d.id && 'bg-accent font-medium'
+                      'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent',
+                      active === d.id && 'bg-accent font-medium text-foreground'
                     )}
                   >
                     <span
-                      className="size-2.5 shrink-0 rounded-sm"
-                      style={{ background: d.id === '__rest' ? '#bdbdb8' : categoryColor(d.id) }}
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ background: d.id === '__rest' ? REST_COLOR : categoryColor(d.id) }}
                     />
                     <span className="min-w-0 flex-1 truncate">{d.label}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                    <span className="num shrink-0 text-muted-foreground">
                       {formatMoney(d.value, currency)}
                     </span>
-                    <span className="w-8 shrink-0 text-right tabular-nums text-muted-foreground">
+                    <span className="num w-8 shrink-0 text-right text-muted-foreground/70">
                       {Math.round((d.value / total) * 100)}%
                     </span>
                   </button>

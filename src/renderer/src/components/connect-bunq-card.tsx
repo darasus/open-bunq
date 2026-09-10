@@ -148,10 +148,10 @@ function ConnectedCard(): React.JSX.Element {
           bunq connected
           <span
             className={cn(
-              'rounded-full px-2 py-0.5 text-xs font-medium',
+              'rounded-full px-2 py-0.5 text-[11px] font-medium',
               data?.environment === 'sandbox'
-                ? 'bg-amber-100 text-amber-800'
-                : 'bg-emerald-100 text-emerald-800'
+                ? 'bg-warning/10 text-warning'
+                : 'bg-positive/10 text-positive'
             )}
           >
             {data?.environment}
@@ -192,7 +192,7 @@ function ConnectedCard(): React.JSX.Element {
         {sync.error ? <p className="text-sm text-destructive">{errorMessage(sync.error)}</p> : null}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-        <div className="border-t pt-4">
+        <div className="border-t border-border/60 pt-4">
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"

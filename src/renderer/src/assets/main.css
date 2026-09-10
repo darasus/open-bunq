@@ -1,86 +1,68 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+  open-bunq is dark-only. Neutral near-black surfaces, edges drawn with a 1px light border,
+  one restrained blue accent for interactive and positive states. No glows, no gradients
+  beyond a faint tint on the hero card and the sparkline fill.
+*/
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  /* Data-viz series colours (validated categorical slots 1 and 2). */
-  --viz-income: #2a78d6;
-  --viz-spending: #eb6834;
-  /* Same hue stepped for the dark primary card the total sits on. */
-  --viz-income-inverse: #86b6ef;
-}
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --viz-income: #3987e5;
-  --viz-spending: #d95926;
-  --viz-income-inverse: #9ec5f4;
+  --background: oklch(0.145 0.004 260);
+  --foreground: oklch(0.95 0.004 260);
+  --card: oklch(0.185 0.005 260);
+  --card-foreground: oklch(0.95 0.004 260);
+  --popover: oklch(0.2 0.005 260);
+  --popover-foreground: oklch(0.95 0.004 260);
+
+  --primary: oklch(0.93 0.004 260);
+  --primary-foreground: oklch(0.17 0.005 260);
+  --secondary: oklch(0.25 0.005 260);
+  --secondary-foreground: oklch(0.95 0.004 260);
+  --muted: oklch(0.23 0.005 260);
+  --muted-foreground: oklch(0.64 0.008 260);
+  --accent: oklch(1 0 0 / 6%);
+  --accent-foreground: oklch(0.95 0.004 260);
+  --destructive: oklch(0.7 0.18 22);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 10%);
+  --ring: oklch(0.72 0.11 235 / 60%);
+
+  --blue: oklch(0.74 0.12 235);
+  --violet: oklch(0.72 0.13 300);
+  --positive: oklch(0.78 0.13 165);
+  --negative: oklch(0.72 0.16 20);
+  --warning: oklch(0.82 0.13 80);
+
+  --chart-1: oklch(0.74 0.12 235);
+  --chart-2: oklch(0.72 0.13 300);
+  --chart-3: oklch(0.78 0.13 165);
+  --chart-4: oklch(0.82 0.13 80);
+  --chart-5: oklch(0.72 0.16 20);
+
+  --sidebar: oklch(0.16 0.004 260);
+  --sidebar-foreground: oklch(0.95 0.004 260);
+  --sidebar-primary: oklch(0.93 0.004 260);
+  --sidebar-primary-foreground: oklch(0.17 0.005 260);
+  --sidebar-accent: oklch(1 0 0 / 6%);
+  --sidebar-accent-foreground: oklch(0.95 0.004 260);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.72 0.11 235 / 60%);
+
+  /* Data-viz series: income takes the accent blue, spending a muted coral. */
+  --viz-income: #6aa9f2;
+  --viz-spending: #ef7a6a;
+  --viz-income-inverse: #8fc0f7;
 }
 
 @theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -103,6 +85,11 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-blue: var(--blue);
+  --color-violet: var(--violet);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -116,11 +103,26 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --animate-fade-up: fade-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: dark;
   }
   html,
   body,
@@ -128,8 +130,29 @@
     height: 100%;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-foreground font-sans antialiased;
     user-select: none;
+    font-feature-settings: 'cv11', 'ss01';
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: oklch(0.72 0.11 235 / 30%);
+  }
+  /* Thin scrollbars that sit quietly on the dark ground. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: oklch(1 0 0 / 10%);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: oklch(1 0 0 / 18%);
+    background-clip: padding-box;
+    border: 3px solid transparent;
   }
   /* Native window drag region for the frameless title bar. */
   .drag-region {
@@ -137,5 +160,79 @@
   }
   .no-drag {
     -webkit-app-region: no-drag;
+  }
+  select,
+  input[type='checkbox'] {
+    accent-color: var(--blue);
+  }
+  select option {
+    background: var(--popover);
+    color: var(--popover-foreground);
+  }
+}
+
+@layer components {
+  /* One faint tint at the top of the window; the rest is flat. */
+  .app-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(70% 40% at 50% -10%, oklch(0.72 0.11 235 / 7%) 0%, transparent 70%),
+      var(--background);
+  }
+
+  /* Card surface: flat fill, 1px light edge, hairline highlight on top. */
+  .glass {
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 3%);
+  }
+  .glass-hover {
+    transition: border-color 0.15s ease;
+  }
+  .glass-hover:hover {
+    border-color: oklch(1 0 0 / 16%);
+  }
+  .glass-active {
+    border-color: oklch(0.72 0.11 235 / 60%);
+  }
+
+  /* Hero balance surface: the card colour with a barely-there blue wash. */
+  .hero-surface {
+    background: linear-gradient(180deg, oklch(0.72 0.11 235 / 7%), transparent 70%), var(--card);
+    border: 1px solid oklch(1 0 0 / 10%);
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 5%);
+  }
+
+  /* Small uppercase label used for section eyebrows. */
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground;
+  }
+
+  /* Numbers: tabular figures, slightly tight. */
+  .num {
+    @apply tabular-nums tracking-[-0.01em];
+  }
+
+  /* Static status dot. */
+  .live-dot {
+    @apply inline-block size-1.5 rounded-full bg-blue;
+  }
+
+  /* Segmented control. */
+  .segment {
+    @apply inline-flex gap-0.5 rounded-lg border border-border bg-muted/40 p-0.5;
+  }
+  .segment-item {
+    @apply rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-colors;
+  }
+  .segment-item:hover {
+    @apply text-foreground;
+  }
+  .segment-item[data-active='true'] {
+    @apply bg-accent font-medium text-foreground;
+    box-shadow: inset 0 0 0 1px oklch(1 0 0 / 8%);
   }
 }

@@ -17,12 +17,12 @@ export function SettingsPage(): React.JSX.Element {
         <AiSettingsCard />
 
         <section className="space-y-3">
-          <h2 className="text-sm font-medium">Storage</h2>
+          <h2 className="eyebrow">Storage</h2>
           <p className="text-sm text-muted-foreground">
             All data is stored in a single SQLite file on this computer. Delete the file to remove
             everything.
           </p>
-          <code className="block select-text rounded-md bg-muted px-3 py-2 text-xs">
+          <code className="block select-text rounded-lg border border-border/60 bg-muted/40 px-3 py-2 font-mono text-[11px] text-muted-foreground">
             {info.data?.dbPath ?? '…'}
           </code>
           <Button variant="outline" size="sm" onClick={() => window.openbunq.app.openDataDir()}>
@@ -32,8 +32,8 @@ export function SettingsPage(): React.JSX.Element {
 
         <UpdatesSection version={info.data?.version ?? ''} />
 
-        <section className="space-y-3">
-          <h2 className="text-sm font-medium">Danger zone</h2>
+        <section className="space-y-3 rounded-xl border border-destructive/30 p-5">
+          <h2 className="eyebrow text-destructive">Danger zone</h2>
           <WipeEverythingButton />
         </section>
       </div>

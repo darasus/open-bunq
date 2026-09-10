@@ -8,7 +8,7 @@ export function UpdatesSection({ version }: { version: string }): React.JSX.Elem
   const result = check.data
   return (
     <section className="space-y-3">
-      <h2 className="text-sm font-medium">Updates</h2>
+      <h2 className="eyebrow">Updates</h2>
       <p className="text-sm text-muted-foreground">
         open-bunq {version}. Updates are fetched from GitHub Releases only when you ask.
       </p>

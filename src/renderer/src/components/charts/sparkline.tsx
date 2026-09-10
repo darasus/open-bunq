@@ -31,7 +31,7 @@ export function Sparkline({
     >
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={stroke} stopOpacity={0.35} />
+          <stop offset="0%" stopColor={stroke} stopOpacity={0.22} />
           <stop offset="100%" stopColor={stroke} stopOpacity={0} />
         </linearGradient>
       </defs>
@@ -41,11 +41,9 @@ export function Sparkline({
           const point = payload?.[0]?.payload as BalancePoint | undefined
           if (!active || !point) return null
           return (
-            <div className="rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md">
+            <div className="glass rounded-md px-2.5 py-1.5 text-xs text-popover-foreground">
               <div className="text-muted-foreground">{formatDate(Date.parse(point.day))}</div>
-              <div className="font-medium tabular-nums">
-                {formatMoney(point.balanceCents, currency)}
-              </div>
+              <div className="num font-medium">{formatMoney(point.balanceCents, currency)}</div>
             </div>
           )
         }}
@@ -54,11 +52,11 @@ export function Sparkline({
         type="monotone"
         dataKey="balanceCents"
         stroke={stroke}
-        strokeWidth={2}
+        strokeWidth={1.5}
         fill={`url(#${id})`}
         isAnimationActive={false}
         dot={false}
-        activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--background)' }}
+        activeDot={{ r: 3, strokeWidth: 2, stroke: 'var(--card)' }}
       />
     </AreaChart>
   )

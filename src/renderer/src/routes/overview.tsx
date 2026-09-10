@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, Loader2, Search, X } from 'lucide-react'
+import { ArrowLeftRight, Loader2, RefreshCw, Search, X } from 'lucide-react'
 import type { AccountLabel, AccountRow, AnalysisScope } from '@shared/ipc'
 import { AccountLabelToggle, LABELS } from '@/components/account-label'
 import { CategoryBadge } from '@/components/category-badge'
@@ -148,9 +148,12 @@ export function OverviewPage(): React.JSX.Element {
           title="Overview"
           description="Balances, transactions and analysis across all your bunq accounts."
         />
-        <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          <p>Connect your bunq account to start syncing. Everything stays on this computer.</p>
-          <Button asChild size="sm" className="mt-4">
+        <div className="glass animate-fade-up rounded-xl border-dashed p-12 text-center">
+          <div className="eyebrow mb-3">Not connected</div>
+          <p className="mx-auto max-w-md text-sm text-muted-foreground">
+            Connect your bunq account to start syncing. Everything stays on this computer.
+          </p>
+          <Button asChild size="sm" className="mt-5">
             <Link to="/settings">Connect bunq</Link>
           </Button>
         </div>
@@ -191,25 +194,25 @@ export function OverviewPage(): React.JSX.Element {
         <div className="flex items-center gap-3">
           {syncLabel ? <span className="text-xs text-muted-foreground">{syncLabel}</span> : null}
           <Button size="sm" variant="outline" onClick={() => sync.mutate()} disabled={syncing}>
-            {syncing ? <Loader2 className="size-4 animate-spin" /> : null}
+            {syncing ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
             Sync now
           </Button>
         </div>
       </PageHeader>
 
       {hasBoth ? (
-        <div className="mb-4 flex w-fit gap-1 rounded-lg bg-muted p-1">
+        <div className="segment mb-4">
           {(['all', 'personal', 'business'] as const).map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => selectScope(s)}
-              className={cn(
-                'rounded-md px-3 py-1 text-sm transition-colors',
-                scope === s
-                  ? 'bg-background font-medium shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
+              data-active={scope === s}
+              className="segment-item px-3 text-sm"
             >
               {s === 'all' ? 'All' : LABELS[s].text}
             </button>
@@ -218,27 +221,33 @@ export function OverviewPage(): React.JSX.Element {
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Card className="bg-primary text-primary-foreground">
+        <Card className="hero-surface animate-fade-up">
           <CardHeader>
-            <CardDescription className="text-primary-foreground/70">
+            <CardDescription className="eyebrow">
               {selected
                 ? selected.name
                 : scope === 'all'
                   ? 'Total balance'
                   : `${LABELS[scope].text} balance`}
             </CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
+            <CardTitle className="num text-[28px] font-semibold text-foreground">
               {selected
                 ? formatMoney(selected.balanceCents, selected.currency)
                 : sumByCurrency(visible)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2 text-xs text-primary-foreground/70">
+          <CardContent className="space-y-2 text-xs text-muted-foreground">
             <Sparkline points={history.data ?? []} currency={currency} tone="inverse" />
             {scope === 'all' && hasBoth && !selected ? (
-              <div>
-                Personal {sumByCurrency(active.filter((a) => a.label === 'personal'))} · Business{' '}
-                {sumByCurrency(active.filter((a) => a.label === 'business'))}
+              <div className="num flex flex-wrap gap-x-3 gap-y-1">
+                <span>
+                  <span className="text-blue">Personal</span>{' '}
+                  {sumByCurrency(active.filter((a) => a.label === 'personal'))}
+                </span>
+                <span>
+                  <span className="text-violet">Business</span>{' '}
+                  {sumByCurrency(active.filter((a) => a.label === 'business'))}
+                </span>
               </div>
             ) : (
               <div>Last 90 days</div>
@@ -263,7 +272,7 @@ export function OverviewPage(): React.JSX.Element {
           <MonthCompare months={monthly.data ?? []} currency={currency} />
           <Card>
             <CardHeader>
-              <CardDescription>Cash flow</CardDescription>
+              <CardDescription className="eyebrow">Cash flow</CardDescription>
               <CardTitle className="text-base">Income and spending, last 6 months</CardTitle>
             </CardHeader>
             <CardContent>
@@ -293,10 +302,16 @@ export function OverviewPage(): React.JSX.Element {
 
       <div className="mt-8">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">
-            Transactions{selected ? ` · ${selected.name}` : ''}
-            {category ? ` · ${categoryLabel(category)}` : ''}
-          </h2>
+          <div>
+            <div className="eyebrow">Ledger</div>
+            <h2 className="mt-1 text-[15px] font-semibold tracking-tight">
+              Transactions
+              {selected ? <span className="text-muted-foreground"> / {selected.name}</span> : null}
+              {category ? (
+                <span className="text-muted-foreground"> / {categoryLabel(category)}</span>
+              ) : null}
+            </h2>
+          </div>
           <div className="flex items-center gap-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -329,7 +344,7 @@ export function OverviewPage(): React.JSX.Element {
                 setCategory(e.target.value || undefined)
                 resetPaging()
               }}
-              className="h-8 rounded-md border bg-background px-2 text-xs"
+              className="h-8 rounded-md border border-input bg-input/20 px-2 text-xs text-foreground outline-none focus-visible:border-ring"
               aria-label="Filter by category"
             >
               <option value="">All categories</option>
@@ -339,7 +354,7 @@ export function OverviewPage(): React.JSX.Element {
                 </option>
               ))}
             </select>
-            <div className="flex gap-1 rounded-lg bg-muted p-0.5">
+            <div className="segment">
               {PERIODS.map((p) => (
                 <button
                   key={p.key}
@@ -348,23 +363,19 @@ export function OverviewPage(): React.JSX.Element {
                     setPeriod(p.key)
                     resetPaging()
                   }}
-                  className={cn(
-                    'rounded-md px-2 py-1 text-xs transition-colors',
-                    period === p.key
-                      ? 'bg-background font-medium shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
+                  data-active={period === p.key}
+                  className="segment-item"
                 >
                   {p.label}
                 </button>
               ))}
             </div>
-            <span className="text-xs text-muted-foreground tabular-nums">
+            <span className="num text-xs text-muted-foreground">
               {transactions.data ? `${transactions.data.total.toLocaleString('nl-NL')} total` : ''}
             </span>
           </div>
         </div>
-        <div className="overflow-hidden rounded-lg border">
+        <div className="glass overflow-hidden rounded-xl">
           <Table>
             <TableHeader>
               <TableRow>
@@ -386,7 +397,7 @@ export function OverviewPage(): React.JSX.Element {
               ) : null}
               {transactions.data?.rows.map((t) => (
                 <TableRow key={t.id}>
-                  <TableCell className="text-muted-foreground tabular-nums">
+                  <TableCell className="num text-xs text-muted-foreground">
                     {formatDate(t.createdAt)}
                   </TableCell>
                   <TableCell className="font-medium">
@@ -394,7 +405,7 @@ export function OverviewPage(): React.JSX.Element {
                       {t.counterpartyName || '—'}
                       {t.internal ? (
                         <span
-                          className="inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground"
+                          className="inline-flex items-center gap-0.5 rounded bg-muted/60 px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground"
                           title="Transfer between your own accounts. Not counted as income or spending."
                         >
                           <ArrowLeftRight className="size-3" />
@@ -416,8 +427,9 @@ export function OverviewPage(): React.JSX.Element {
                   ) : null}
                   <TableCell
                     className={cn(
-                      'text-right tabular-nums',
-                      t.amountCents > 0 && !t.internal && 'text-emerald-600'
+                      'num text-right',
+                      t.amountCents > 0 && !t.internal && 'text-positive',
+                      t.internal && 'text-muted-foreground'
                     )}
                   >
                     {formatMoney(t.amountCents, t.currency)}
@@ -471,30 +483,32 @@ function AccountCard({
         if (e.key === 'Enter' || e.key === ' ') onSelect()
       }}
       className={cn(
-        'h-full cursor-pointer transition-colors hover:bg-accent/50',
-        selected && 'border-primary'
+        'glass-hover h-full cursor-pointer animate-fade-up',
+        selected && 'glass-active'
       )}
     >
       <CardHeader>
         <CardDescription className="flex items-center justify-between gap-2">
-          <span className="truncate">{account.name}</span>
+          <span className="truncate text-[13px]">{account.name}</span>
           <span className="flex shrink-0 items-center gap-1">
             <AccountLabelToggle account={account} />
-            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
+            <span className="rounded-md bg-muted/60 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
               {account.type}
             </span>
           </span>
         </CardDescription>
-        <CardTitle className="text-xl tabular-nums">
+        <CardTitle className="num text-[22px] font-semibold">
           {formatMoney(account.balanceCents, account.currency)}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-xs text-muted-foreground">
         <Sparkline points={history.data ?? []} currency={account.currency} />
         <div>
-          <span className="select-text font-mono">{formatIban(account.iban)}</span>
+          <span className="select-text font-mono text-[11px] text-muted-foreground/80">
+            {formatIban(account.iban)}
+          </span>
           {!account.backfillDone ? (
-            <span className="ml-2 text-amber-600">history loading…</span>
+            <span className="ml-2 text-warning">history loading…</span>
           ) : null}
         </div>
       </CardContent>
