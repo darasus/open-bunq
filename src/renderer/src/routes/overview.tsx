@@ -4,7 +4,12 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowLeftRight, Loader2, Search, X } from 'lucide-react'
 import type { AccountLabel, AccountRow, AnalysisScope } from '@shared/ipc'
 import { AccountLabelToggle, LABELS } from '@/components/account-label'
+import { CategoryBadge } from '@/components/category-badge'
 import { CashflowChart } from '@/components/charts/cashflow-chart'
+import { CategoryChart } from '@/components/charts/category-chart'
+import { InsightsCard } from '@/components/insights-card'
+import { RecurringCard } from '@/components/recurring-card'
+import { CATEGORIES, categoryLabel } from '@shared/categories'
 import { Sparkline } from '@/components/charts/sparkline'
 import { MonthCompare } from '@/components/month-compare'
 import { PageHeader } from '@/components/page-header'
@@ -20,7 +25,16 @@ import {
   TableHeader,
   TableRow
 } from '@/components/ui/table'
-import { monthKey, useBalanceHistory, useMonthly, useTopCounterparties } from '@/hooks/use-analysis'
+import {
+  monthKey,
+  monthLabel,
+  useBalanceHistory,
+  useCategorySummary,
+  useInsights,
+  useMonthly,
+  useRecurring,
+  useTopCounterparties
+} from '@/hooks/use-analysis'
 import {
   progressLabel,
   queryKeys,
@@ -86,6 +100,7 @@ export function OverviewPage(): React.JSX.Element {
   const [accountId, setAccountId] = useState<number | undefined>(undefined)
   const [period, setPeriod] = useState<Period>('month')
   const [search, setSearch] = useState('')
+  const [category, setCategory] = useState<string | undefined>(undefined)
   const [offset, setOffset] = useState(0)
 
   const label = scope === 'all' ? undefined : scope
@@ -96,15 +111,23 @@ export function OverviewPage(): React.JSX.Element {
   const monthly = useMonthly(analysisScope, 6)
   const history = useBalanceHistory(analysisScope, 90)
   const top = useTopCounterparties(analysisScope, thisMonth, 8)
+  const monthStart = useMemo(
+    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime(),
+    []
+  )
+  const categories = useCategorySummary(analysisScope, monthStart, monthStart + 40 * 86_400_000)
+  const recurring = useRecurring(analysisScope, 6)
+  const insightRows = useInsights(analysisScope)
 
   const range = periodRange(period)
   const transactions = useQuery({
-    queryKey: [...queryKeys.transactions(accountId, offset), scope, period, search],
+    queryKey: [...queryKeys.transactions(accountId, offset), scope, period, search, category],
     queryFn: () =>
       window.openbunq.transactions.list({
         accountId,
         label,
         search: search || undefined,
+        category,
         ...range,
         limit: PAGE,
         offset
@@ -148,6 +171,13 @@ export function OverviewPage(): React.JSX.Element {
   }
   const pickCounterparty = (name: string): void => {
     setSearch(name)
+    setCategory(undefined)
+    setPeriod('month')
+    resetPaging()
+  }
+  const pickCategory = (next: string | undefined): void => {
+    setCategory(next)
+    setSearch('')
     setPeriod('month')
     resetPaging()
   }
@@ -249,10 +279,23 @@ export function OverviewPage(): React.JSX.Element {
         />
       </div>
 
+      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+        <CategoryChart
+          rows={categories.data ?? []}
+          currency={currency}
+          title={monthLabel(thisMonth, 'long')}
+          active={category}
+          onPick={pickCategory}
+        />
+        <RecurringCard rows={recurring.data ?? []} currency={currency} onPick={pickCounterparty} />
+        <InsightsCard rows={insightRows.data ?? []} />
+      </div>
+
       <div className="mt-8">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-medium">
             Transactions{selected ? ` · ${selected.name}` : ''}
+            {category ? ` · ${categoryLabel(category)}` : ''}
           </h2>
           <div className="flex items-center gap-2">
             <div className="relative">
@@ -280,6 +323,22 @@ export function OverviewPage(): React.JSX.Element {
                 </button>
               ) : null}
             </div>
+            <select
+              value={category ?? ''}
+              onChange={(e) => {
+                setCategory(e.target.value || undefined)
+                resetPaging()
+              }}
+              className="h-8 rounded-md border bg-background px-2 text-xs"
+              aria-label="Filter by category"
+            >
+              <option value="">All categories</option>
+              {CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
             <div className="flex gap-1 rounded-lg bg-muted p-0.5">
               {PERIODS.map((p) => (
                 <button
@@ -312,6 +371,7 @@ export function OverviewPage(): React.JSX.Element {
                 <TableHead className="w-28">Date</TableHead>
                 <TableHead>Counterparty</TableHead>
                 <TableHead>Description</TableHead>
+                <TableHead className="w-40">Category</TableHead>
                 {!selected ? <TableHead className="w-40">Account</TableHead> : null}
                 <TableHead className="w-32 text-right">Amount</TableHead>
               </TableRow>
@@ -319,7 +379,7 @@ export function OverviewPage(): React.JSX.Element {
             <TableBody>
               {transactions.data?.rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
                     {syncing ? 'Syncing…' : 'No transactions match.'}
                   </TableCell>
                 </TableRow>
@@ -345,6 +405,9 @@ export function OverviewPage(): React.JSX.Element {
                   </TableCell>
                   <TableCell className="max-w-md truncate text-muted-foreground">
                     {t.description}
+                  </TableCell>
+                  <TableCell>
+                    <CategoryBadge category={t.category} counterparty={t.counterpartyName} />
                   </TableCell>
                   {!selected ? (
                     <TableCell className="truncate text-muted-foreground">

@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { CategoryId } from '../shared/categories'
 import {
   IPC,
   type AccountLabel,
@@ -74,7 +75,18 @@ const api: OpenBunqApi = {
       ipcRenderer.invoke(IPC.chats.save, input),
     delete: (id: string) => ipcRenderer.invoke(IPC.chats.delete, id)
   },
+  categories: {
+    status: () => ipcRenderer.invoke(IPC.categories.status),
+    summary: (input: { scope: AnalysisScope; from: number; to: number }) =>
+      ipcRenderer.invoke(IPC.categories.summary, input),
+    setForCounterparty: (input: { name: string; category: CategoryId }) =>
+      ipcRenderer.invoke(IPC.categories.setForCounterparty, input),
+    runAi: () => ipcRenderer.invoke(IPC.categories.runAi)
+  },
   analysis: {
+    recurring: (input: { scope: AnalysisScope; months: number }) =>
+      ipcRenderer.invoke(IPC.analysis.recurring, input),
+    insights: (input: { scope: AnalysisScope }) => ipcRenderer.invoke(IPC.analysis.insights, input),
     monthly: (input: { scope: AnalysisScope; months: number }) =>
       ipcRenderer.invoke(IPC.analysis.monthly, input),
     balanceHistory: (input: { scope: AnalysisScope; days: number }) =>

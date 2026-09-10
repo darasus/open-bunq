@@ -36,3 +36,24 @@ export function monthLabel(key: string, style: 'short' | 'long' = 'short'): stri
     year: style === 'long' ? 'numeric' : undefined
   }).format(new Date(year, month - 1, 1))
 }
+
+export function useCategorySummary(scope: AnalysisScope, from: number, to: number) {
+  return useQuery({
+    queryKey: [...analysisKey, 'categories', scope, from, to],
+    queryFn: () => window.openbunq.categories.summary({ scope, from, to })
+  })
+}
+
+export function useRecurring(scope: AnalysisScope, months = 6) {
+  return useQuery({
+    queryKey: [...analysisKey, 'recurring', scope, months],
+    queryFn: () => window.openbunq.analysis.recurring({ scope, months })
+  })
+}
+
+export function useInsights(scope: AnalysisScope) {
+  return useQuery({
+    queryKey: [...analysisKey, 'insights', scope],
+    queryFn: () => window.openbunq.analysis.insights({ scope })
+  })
+}

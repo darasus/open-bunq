@@ -1,7 +1,14 @@
 import { sql } from 'drizzle-orm'
 import { tool } from 'ai'
 import { z } from 'zod'
-import { balanceHistory, monthlySummary, topCounterparties } from '../analysis'
+import {
+  balanceHistory,
+  categorySummary,
+  findRecurring,
+  monthlySummary,
+  topCounterparties
+} from '../analysis'
+import { CATEGORIES } from '../../shared/categories'
 import { getDb } from '../db'
 import { listAccounts, listTransactions } from '../queries'
 import { runReadonlySql, SQL_SCHEMA_DESCRIPTION } from './readonly-sql'
@@ -106,6 +113,7 @@ export const tools = {
           counterparty: t.counterpartyName,
           description: t.description,
           type: t.type,
+          category: t.category,
           internal: t.internal
         }))
       }
@@ -118,7 +126,7 @@ export const tools = {
     inputSchema: z.object({
       from: z.string().describe('YYYY-MM-DD inclusive'),
       to: z.string().describe('YYYY-MM-DD inclusive'),
-      groupBy: z.enum(['month', 'counterparty', 'account']).default('month'),
+      groupBy: z.enum(['month', 'counterparty', 'account', 'category']).default('month'),
       label,
       accountId,
       limit: z
@@ -137,7 +145,9 @@ export const tools = {
           ? sql`strftime('%Y-%m', t.created_at / 1000, 'unixepoch', 'localtime')`
           : input.groupBy === 'counterparty'
             ? sql`t.counterparty_name`
-            : sql`a.name`
+            : input.groupBy === 'category'
+              ? sql`COALESCE(c.category, 'other')`
+              : sql`a.name`
       const rows = getDb().all<{
         key: string
         income: number
@@ -149,6 +159,7 @@ export const tools = {
                COALESCE(SUM(CASE WHEN t.amount_cents < 0 THEN -t.amount_cents ELSE 0 END), 0) AS spending,
                COUNT(*) AS count
         FROM "transaction" t JOIN account a ON a.id = t.account_id
+        LEFT JOIN counterparty c ON c.name = t.counterparty_name
         WHERE ${NOT_INTERNAL} AND t.created_at >= ${from} AND t.created_at <= ${to}
           AND ${input.label ? sql`a.label = ${input.label}` : sql`1 = 1`}
           AND ${input.accountId ? sql`t.account_id = ${input.accountId}` : sql`1 = 1`}
@@ -240,64 +251,47 @@ export const tools = {
 
   find_recurring: tool({
     description:
-      'Detect recurring outgoing payments (subscriptions, rent, insurance): counterparties paid at least 3 times in the window with a regular interval.',
+      'Detect recurring outgoing payments (subscriptions, rent, insurance): counterparties paid at least 3 times in the window at a regular interval for a stable amount. monthlyCost is normalised per month.',
     inputSchema: z.object({
       months: z.number().int().min(2).max(24).default(6),
       label,
       accountId
     }),
-    execute: async (input) => {
-      const from = new Date()
-      from.setMonth(from.getMonth() - input.months)
-      const rows = getDb().all<{ name: string; amount: number; created: number }>(sql`
-        SELECT t.counterparty_name AS name, -t.amount_cents AS amount, t.created_at AS created
-        FROM "transaction" t JOIN account a ON a.id = t.account_id
-        WHERE t.amount_cents < 0 AND ${NOT_INTERNAL} AND t.created_at >= ${from.getTime()}
-          AND ${input.label ? sql`a.label = ${input.label}` : sql`1 = 1`}
-          AND ${input.accountId ? sql`t.account_id = ${input.accountId}` : sql`1 = 1`}
-        ORDER BY t.counterparty_name, t.created_at
-      `)
-      const groups = new Map<string, { amounts: number[]; dates: number[] }>()
-      for (const r of rows) {
-        const g = groups.get(r.name) ?? { amounts: [], dates: [] }
-        g.amounts.push(r.amount)
-        g.dates.push(r.created)
-        groups.set(r.name, g)
-      }
-      const DAY = 86_400_000
-      const result: {
-        counterparty: string
-        cadence: string
-        averageAmount: number
-        payments: number
-        lastPaid: string
-        nextExpected: string
-      }[] = []
-      for (const [name, g] of groups) {
-        if (g.amounts.length < 3) continue
-        const gaps = g.dates.slice(1).map((d, i) => (d - g.dates[i]) / DAY)
-        const avgGap = gaps.reduce((a, b) => a + b, 0) / gaps.length
-        const regular = gaps.every((gap) => Math.abs(gap - avgGap) <= Math.max(4, avgGap * 0.25))
-        const avgAmount = g.amounts.reduce((a, b) => a + b, 0) / g.amounts.length
-        const stable = g.amounts.every(
-          (x) => Math.abs(x - avgAmount) <= Math.max(200, avgAmount * 0.3)
-        )
-        if (!regular || !stable) continue
-        const cadence =
-          avgGap < 10 ? 'weekly' : avgGap < 45 ? 'monthly' : avgGap < 120 ? 'quarterly' : 'yearly'
-        const last = g.dates[g.dates.length - 1]
-        result.push({
-          counterparty: name,
-          cadence,
-          averageAmount: euros(avgAmount),
-          payments: g.amounts.length,
-          lastPaid: new Date(last).toISOString().slice(0, 10),
-          nextExpected: new Date(last + avgGap * DAY).toISOString().slice(0, 10)
-        })
-      }
-      result.sort((a, b) => b.averageAmount - a.averageAmount)
-      return { window: `${input.months} months`, recurring: result.slice(0, 50) }
-    }
+    execute: async (input) => ({
+      window: `${input.months} months`,
+      recurring: findRecurring({ label: input.label, accountId: input.accountId }, input.months)
+        .slice(0, 50)
+        .map((r) => ({
+          counterparty: r.counterparty,
+          category: r.category,
+          cadence: r.cadence,
+          averageAmount: euros(r.averageCents),
+          monthlyCost: euros(r.monthlyCents),
+          payments: r.payments,
+          lastPaid: new Date(r.lastPaidAt).toISOString().slice(0, 10),
+          nextExpected: new Date(r.nextExpectedAt).toISOString().slice(0, 10)
+        }))
+    })
+  }),
+
+  spending_by_category: tool({
+    description: `Spending per category for a date range (internal transfers excluded). Categories: ${CATEGORIES.map((c) => c.id).join(', ')}.`,
+    inputSchema: z.object({
+      from: z.string().describe('YYYY-MM-DD inclusive'),
+      to: z.string().describe('YYYY-MM-DD inclusive'),
+      label,
+      accountId
+    }),
+    execute: async (input) =>
+      categorySummary(
+        { label: input.label, accountId: input.accountId },
+        parseDate(input.from),
+        parseDate(input.to, true) + 1
+      ).map((c) => ({
+        category: c.category,
+        spent: euros(c.spentCents),
+        transactions: c.count
+      }))
   }),
 
   balance_history: tool({

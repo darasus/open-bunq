@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { errorMessage } from '@/lib/format'
 
 const key = ['ai-status'] as const
+const catKey = ['categorization'] as const
 
 export function AiSettingsCard(): React.JSX.Element {
   const queryClient = useQueryClient()
@@ -37,6 +38,25 @@ export function AiSettingsCard(): React.JSX.Element {
     mutationFn: (on: boolean) =>
       window.openbunq.settings.set('ai.localOnly', on ? 'true' : 'false'),
     onSuccess: refresh
+  })
+
+  const cat = useQuery({
+    queryKey: catKey,
+    queryFn: () => window.openbunq.categories.status(),
+    refetchInterval: 5000
+  })
+  const setAuto = useMutation({
+    mutationFn: (on: boolean) =>
+      window.openbunq.settings.set('ai.autoCategorize', on ? 'true' : 'false'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: catKey })
+  })
+  const runAi = useMutation({
+    mutationFn: () => window.openbunq.categories.runAi(),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: catKey })
+      void queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      void queryClient.invalidateQueries({ queryKey: ['analysis'] })
+    }
   })
 
   const data = status.data
@@ -99,6 +119,44 @@ export function AiSettingsCard(): React.JSX.Element {
           <p className="text-xs text-muted-foreground">
             Get one at console.anthropic.com. Usage is billed to your own account.
           </p>
+        </div>
+
+        <div className="space-y-2 border-t pt-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <Label htmlFor="auto-categorize">Categorise with AI after each sync</Label>
+              <p className="text-xs text-muted-foreground">
+                Sends only counterparty names (never amounts, dates or IBANs) to Claude Haiku 4.5 in
+                batches. Keyword rules run first and your own edits always win.
+              </p>
+            </div>
+            <Switch
+              id="auto-categorize"
+              checked={cat.data?.autoCategorize ?? true}
+              onCheckedChange={(on) => setAuto.mutate(on)}
+            />
+          </div>
+          <div className="flex items-center gap-3">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => runAi.mutate()}
+              disabled={runAi.isPending || cat.data?.running || !data?.hasKey || data?.localOnly}
+            >
+              {runAi.isPending || cat.data?.running ? 'Categorising…' : 'Categorise now'}
+            </Button>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {cat.data
+                ? `${cat.data.uncategorized.toLocaleString('nl-NL')} of ${cat.data.total.toLocaleString('nl-NL')} counterparties still uncategorised`
+                : ''}
+            </span>
+          </div>
+          {runAi.data?.skipped ? (
+            <p className="text-xs text-muted-foreground">Skipped: {runAi.data.skipped}.</p>
+          ) : null}
+          {runAi.error ? (
+            <p className="text-sm text-destructive">{errorMessage(runAi.error)}</p>
+          ) : null}
         </div>
 
         <div className="space-y-2">

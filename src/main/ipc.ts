@@ -4,6 +4,7 @@ import {
   type AccountLabel,
   type AiStatus,
   type AnalysisScope,
+  type CategorizationStatus,
   type ChatEvent,
   type AppInfo,
   type BunqEnvironment,
@@ -23,7 +24,22 @@ import {
 import { isSyncing, runSync, wipeFinancialData } from './bunq/sync'
 import { getDbPath } from './db'
 import { listAccounts, listTransactions, setAccountLabel } from './queries'
-import { balanceHistory, monthlySummary, topCounterparties } from './analysis'
+import {
+  balanceHistory,
+  categorySummary,
+  findRecurring,
+  insights,
+  monthlySummary,
+  topCounterparties
+} from './analysis'
+import {
+  aiCategorize,
+  categorizationStatus,
+  ensureCounterparties,
+  isCategorizing,
+  setCounterpartyCategory
+} from './categories'
+import { isCategoryId } from '../shared/categories'
 import { abortChat, DEFAULT_MODEL, MODELS, streamChat } from './ai/chat'
 import { deleteAllChats, deleteChat, getChat, listChats, saveChat } from './chats'
 import { is } from '@electron-toolkit/utils'
@@ -51,7 +67,23 @@ export function getBunqStatus(): BunqStatus {
 /** Runs a sync and streams progress to every window. Safe to call when already syncing. */
 export async function syncWithBroadcast(): Promise<SyncResult | null> {
   if (isSyncing() || !getContext()) return null
-  return runSync((progress: SyncProgress) => broadcast(IPC.bunq.syncProgress, progress))
+  const result = await runSync((progress: SyncProgress) =>
+    broadcast(IPC.bunq.syncProgress, progress)
+  )
+  ensureCounterparties()
+  if (getSetting('ai.autoCategorize') !== 'false') {
+    void aiCategorize()
+      .then((r) => {
+        if (r.categorized > 0)
+          broadcast(IPC.bunq.syncProgress, {
+            phase: 'done',
+            accountsSynced: 0,
+            transactionsSynced: 0
+          })
+      })
+      .catch((error) => console.error('[categorize]', error))
+  }
+  return result
 }
 
 export function registerIpc(): void {
@@ -194,6 +226,37 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.chats.delete, (_event, id: unknown) => {
     if (typeof id === 'string') deleteChat(id)
   })
+
+  ipcMain.handle(IPC.categories.status, (): CategorizationStatus => ({
+    ...categorizationStatus(),
+    running: isCategorizing(),
+    autoCategorize: getSetting('ai.autoCategorize') !== 'false'
+  }))
+  ipcMain.handle(
+    IPC.categories.summary,
+    (_event, input: { scope: AnalysisScope; from: number; to: number }) =>
+      categorySummary(scopeOf(input), Number(input?.from) || 0, Number(input?.to) || Date.now())
+  )
+  ipcMain.handle(
+    IPC.categories.setForCounterparty,
+    (_event, input: { name: unknown; category: unknown }) => {
+      if (typeof input?.name !== 'string' || !isCategoryId(input?.category))
+        throw new Error('Invalid category')
+      setCounterpartyCategory(input.name, input.category)
+    }
+  )
+  ipcMain.handle(IPC.categories.runAi, async () => {
+    ensureCounterparties()
+    return aiCategorize()
+  })
+  ipcMain.handle(
+    IPC.analysis.recurring,
+    (_event, input: { scope: AnalysisScope; months: number }) =>
+      findRecurring(scopeOf(input), Math.min(Math.max(Number(input?.months) || 6, 2), 24))
+  )
+  ipcMain.handle(IPC.analysis.insights, (_event, input: { scope: AnalysisScope }) =>
+    insights(scopeOf(input))
+  )
 
   const scopeOf = (input: { scope?: AnalysisScope }): AnalysisScope => ({
     accountId: typeof input?.scope?.accountId === 'number' ? input.scope.accountId : undefined,

@@ -98,3 +98,13 @@ export const chat = sqliteTable('chat', {
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull()
 })
+
+/** One row per counterparty name. Category comes from a rule, the model, or the user. */
+export const counterparty = sqliteTable('counterparty', {
+  name: text('name').primaryKey(),
+  category: text('category').notNull().default('other'),
+  source: text('source', { enum: ['rule', 'ai', 'user'] })
+    .notNull()
+    .default('rule'),
+  updatedAt: integer('updated_at').notNull()
+})

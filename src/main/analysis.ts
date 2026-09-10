@@ -1,5 +1,15 @@
 import { sql } from 'drizzle-orm'
-import type { AnalysisScope, BalancePoint, CounterpartyTotal, MonthSummary } from '../shared/ipc'
+import type {
+  AnalysisScope,
+  BalancePoint,
+  CategoryTotal,
+  CounterpartyTotal,
+  Insight,
+  MonthSummary,
+  RecurringItem
+} from '../shared/ipc'
+import type { CategoryId } from '../shared/categories'
+import { categoryLabel } from '../shared/categories'
 import { getDb } from './db'
 
 /**
@@ -125,4 +135,219 @@ export function topCounterparties(
     ORDER BY spentCents DESC
     LIMIT ${Math.min(Math.max(limit, 1), 50)}
   `)
+}
+
+export function categorySummary(scope: AnalysisScope, from: number, to: number): CategoryTotal[] {
+  return getDb().all<CategoryTotal>(sql`
+    SELECT COALESCE(c.category, 'other') AS category,
+           SUM(-t.amount_cents) AS spentCents,
+           COUNT(*) AS count
+    FROM "transaction" t
+    JOIN account a ON a.id = t.account_id
+    LEFT JOIN counterparty c ON c.name = t.counterparty_name
+    WHERE t.amount_cents < 0 AND ${NOT_INTERNAL}
+      AND t.created_at >= ${from} AND t.created_at < ${to}
+      AND ${scopeFilter(scope)}
+    GROUP BY category
+    ORDER BY spentCents DESC
+  `)
+}
+
+const DAY = 86_400_000
+
+/**
+ * Recurring outgoing payments: a counterparty paid at least three times in the window,
+ * at a regular interval, for a stable amount.
+ */
+export function findRecurring(scope: AnalysisScope, months: number): RecurringItem[] {
+  const from = new Date()
+  from.setMonth(from.getMonth() - months)
+  const rows = getDb().all<{
+    name: string
+    amount: number
+    created: number
+    category: string | null
+  }>(sql`
+    SELECT t.counterparty_name AS name, -t.amount_cents AS amount, t.created_at AS created, c.category AS category
+    FROM "transaction" t
+    JOIN account a ON a.id = t.account_id
+    LEFT JOIN counterparty c ON c.name = t.counterparty_name
+    WHERE t.amount_cents < 0 AND ${NOT_INTERNAL} AND t.created_at >= ${from.getTime()}
+      AND ${scopeFilter(scope)}
+    ORDER BY t.counterparty_name, t.created_at
+  `)
+  const groups = new Map<string, { amounts: number[]; dates: number[]; category: string }>()
+  for (const r of rows) {
+    const g = groups.get(r.name) ?? { amounts: [], dates: [], category: r.category ?? 'other' }
+    g.amounts.push(r.amount)
+    g.dates.push(r.created)
+    groups.set(r.name, g)
+  }
+  const result: RecurringItem[] = []
+  for (const [name, g] of groups) {
+    if (g.amounts.length < 3) continue
+    const gaps = g.dates.slice(1).map((d, i) => (d - g.dates[i]) / DAY)
+    const avgGap = gaps.reduce((a, b) => a + b, 0) / gaps.length
+    if (avgGap < 5) continue
+    // A weekly rhythm needs at least six hits; three payments a week apart are usually a coincidence.
+    if (avgGap < 10 && g.amounts.length < 6) continue
+    const regular = gaps.every((gap) => Math.abs(gap - avgGap) <= Math.max(4, avgGap * 0.25))
+    const avgAmount = g.amounts.reduce((a, b) => a + b, 0) / g.amounts.length
+    const stable = g.amounts.every((x) => Math.abs(x - avgAmount) <= Math.max(300, avgAmount * 0.3))
+    if (!regular || !stable) continue
+    const cadence: RecurringItem['cadence'] =
+      avgGap < 10 ? 'weekly' : avgGap < 45 ? 'monthly' : avgGap < 120 ? 'quarterly' : 'yearly'
+    const perMonth =
+      cadence === 'weekly'
+        ? avgAmount * 4.33
+        : cadence === 'monthly'
+          ? avgAmount
+          : cadence === 'quarterly'
+            ? avgAmount / 3
+            : avgAmount / 12
+    const last = g.dates[g.dates.length - 1]
+    result.push({
+      counterparty: name,
+      category: g.category as CategoryId,
+      cadence,
+      averageCents: Math.round(avgAmount),
+      monthlyCents: Math.round(perMonth),
+      payments: g.amounts.length,
+      lastPaidAt: last,
+      nextExpectedAt: Math.round(last + avgGap * DAY)
+    })
+  }
+  return result.sort((a, b) => b.monthlyCents - a.monthlyCents)
+}
+
+function fmt(cents: number): string {
+  return new Intl.NumberFormat('nl-NL', {
+    style: 'currency',
+    currency: 'EUR',
+    maximumFractionDigits: 0
+  }).format(cents / 100)
+}
+
+/** Rule-based observations about the current month. No model involved. */
+export function insights(scope: AnalysisScope): Insight[] {
+  const db = getDb()
+  const now = new Date()
+  const dayOfMonth = now.getDate()
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
+  const out: Insight[] = []
+
+  const spendingSince = (from: number, to: number): number =>
+    db.get<{ s: number }>(sql`
+      SELECT COALESCE(SUM(-t.amount_cents), 0) AS s FROM "transaction" t JOIN account a ON a.id = t.account_id
+      WHERE t.amount_cents < 0 AND ${NOT_INTERNAL} AND t.created_at >= ${from} AND t.created_at < ${to} AND ${scopeFilter(scope)}
+    `)?.s ?? 0
+
+  // 1. Spending pace: this month so far vs the same stretch of the previous three months.
+  const soFar = spendingSince(monthStart, now.getTime())
+  const priors: number[] = []
+  for (let k = 1; k <= 3; k++) {
+    const start = new Date(now.getFullYear(), now.getMonth() - k, 1)
+    const end = new Date(
+      now.getFullYear(),
+      now.getMonth() - k,
+      Math.min(dayOfMonth, new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()) + 1
+    )
+    priors.push(spendingSince(start.getTime(), end.getTime()))
+  }
+  const priorAvg = priors.reduce((a, b) => a + b, 0) / priors.length
+  if (priorAvg > 0 && dayOfMonth >= 3) {
+    const ratio = soFar / priorAvg
+    const projected = (soFar / dayOfMonth) * daysInMonth
+    out.push({
+      id: 'pace',
+      kind: 'pace',
+      severity: ratio > 1.25 ? 'warn' : 'info',
+      title:
+        ratio > 1.25
+          ? `Spending is ${Math.round((ratio - 1) * 100)}% above your usual pace`
+          : ratio < 0.75
+            ? `Spending is ${Math.round((1 - ratio) * 100)}% below your usual pace`
+            : 'Spending is on its usual pace',
+      detail: `${fmt(soFar)} so far this month vs ${fmt(priorAvg)} by this day in recent months. On track for about ${fmt(projected)}.`
+    })
+  }
+
+  // 2. Recurring total.
+  const recurring = findRecurring(scope, 6)
+  const monthlyTotal = recurring.reduce((a, r) => a + r.monthlyCents, 0)
+  if (recurring.length > 0) {
+    out.push({
+      id: 'recurring',
+      kind: 'recurring',
+      severity: 'info',
+      title: `${recurring.length} recurring payments, about ${fmt(monthlyTotal)} per month`,
+      detail: recurring
+        .slice(0, 3)
+        .map((r) => `${r.counterparty} ${fmt(r.monthlyCents)}`)
+        .join(' · ')
+    })
+  }
+
+  // 3. Unusually large payments in the last 30 days compared with that counterparty's history.
+  const recent = db.all<{ id: number; name: string; amount: number; created: number }>(sql`
+    SELECT t.id, t.counterparty_name AS name, -t.amount_cents AS amount, t.created_at AS created
+    FROM "transaction" t JOIN account a ON a.id = t.account_id
+    WHERE t.amount_cents <= -5000 AND ${NOT_INTERNAL} AND t.created_at >= ${now.getTime() - 30 * DAY} AND ${scopeFilter(scope)}
+    ORDER BY t.amount_cents ASC LIMIT 40
+  `)
+  const unusual: string[] = []
+  for (const r of recent) {
+    const hist = db.get<{ n: number; avg: number }>(sql`
+      SELECT COUNT(*) AS n, COALESCE(AVG(-t.amount_cents), 0) AS avg FROM "transaction" t
+      WHERE t.counterparty_name = ${r.name} AND t.amount_cents < 0 AND t.created_at < ${r.created} AND t.created_at >= ${r.created - 365 * DAY}
+    `)
+    const n = hist?.n ?? 0
+    const avg = hist?.avg ?? 0
+    if ((n >= 3 && r.amount >= avg * 3) || (n === 0 && r.amount >= 100_000)) {
+      unusual.push(
+        `${r.name} ${fmt(r.amount)}${n >= 3 ? ` (usually ${fmt(avg)})` : ' (first time)'}`
+      )
+    }
+    if (unusual.length >= 4) break
+  }
+  if (unusual.length > 0) {
+    out.push({
+      id: 'unusual',
+      kind: 'unusual',
+      severity: 'warn',
+      title: `${unusual.length} unusually large payment${unusual.length === 1 ? '' : 's'} in the last 30 days`,
+      detail: unusual.join(' · ')
+    })
+  }
+
+  // 4. Biggest category movement vs last month (same day range).
+  const lastStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime()
+  const lastEnd = new Date(now.getFullYear(), now.getMonth() - 1, dayOfMonth + 1).getTime()
+  const cur = new Map(
+    categorySummary(scope, monthStart, now.getTime()).map((c) => [c.category, c.spentCents])
+  )
+  const prev = new Map(
+    categorySummary(scope, lastStart, lastEnd).map((c) => [c.category, c.spentCents])
+  )
+  let best: { category: string; diff: number; cur: number; prev: number } | null = null
+  for (const category of new Set([...cur.keys(), ...prev.keys()])) {
+    if (category === 'transfers' || category === 'other') continue
+    const c = cur.get(category) ?? 0
+    const p = prev.get(category) ?? 0
+    const diff = c - p
+    if (Math.abs(diff) >= 10_000 && (!best || Math.abs(diff) > Math.abs(best.diff)))
+      best = { category, diff, cur: c, prev: p }
+  }
+  if (best) {
+    out.push({
+      id: 'category-shift',
+      kind: 'category',
+      severity: best.diff > 0 ? 'warn' : 'info',
+      title: `${categoryLabel(best.category)} ${best.diff > 0 ? 'up' : 'down'} ${fmt(Math.abs(best.diff))} vs last month`,
+      detail: `${fmt(best.cur)} this month by day ${dayOfMonth}, ${fmt(best.prev)} at the same point last month.`
+    })
+  }
+
+  return out
 }

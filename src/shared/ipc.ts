@@ -16,7 +16,7 @@ export type AppInfo = {
   dbPath: string
 }
 
-export type SettingKey = 'bunq.backfillMonths' | 'ai.model' | 'ai.localOnly'
+export type SettingKey = 'bunq.backfillMonths' | 'ai.model' | 'ai.localOnly' | 'ai.autoCategorize'
 
 export type BunqEnvironment = 'sandbox' | 'production'
 
@@ -54,6 +54,8 @@ export type AccountRow = {
   lastSyncedAt: number | null
 }
 
+import type { CategoryId } from './categories'
+
 export type TransactionRow = {
   id: number
   accountId: number
@@ -67,6 +69,8 @@ export type TransactionRow = {
   counterpartyIban: string | null
   /** True when the counterparty is one of the user's own accounts. */
   internal: boolean
+  /** Category of the counterparty; 'transfers' for internal moves. */
+  category: string
   createdAt: number
 }
 
@@ -79,6 +83,7 @@ export type TransactionQuery = {
   from?: number
   /** Exclusive upper bound, ms since epoch. */
   to?: number
+  category?: string
   limit: number
   offset: number
 }
@@ -96,6 +101,34 @@ export type MonthSummary = {
 export type BalancePoint = { day: string; balanceCents: number }
 
 export type CounterpartyTotal = { name: string; spentCents: number; count: number }
+export type CategoryTotal = { category: string; spentCents: number; count: number }
+
+export type RecurringItem = {
+  counterparty: string
+  category: CategoryId
+  cadence: 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+  averageCents: number
+  /** Normalised to a per-month cost. */
+  monthlyCents: number
+  payments: number
+  lastPaidAt: number
+  nextExpectedAt: number
+}
+
+export type Insight = {
+  id: string
+  kind: 'pace' | 'recurring' | 'unusual' | 'category'
+  severity: 'info' | 'warn'
+  title: string
+  detail: string
+}
+
+export type CategorizationStatus = {
+  total: number
+  uncategorized: number
+  running: boolean
+  autoCategorize: boolean
+}
 
 /** Streamed from main while a chat turn runs. `chunk` is an AI SDK UIMessageChunk. */
 export type ChatEvent =
@@ -159,7 +192,17 @@ export type OpenBunqApi = {
     save(input: { id: string; title: string; messages: unknown[] }): Promise<void>
     delete(id: string): Promise<void>
   }
+  categories: {
+    status(): Promise<CategorizationStatus>
+    summary(input: { scope: AnalysisScope; from: number; to: number }): Promise<CategoryTotal[]>
+    /** User override for every transaction with this counterparty. */
+    setForCounterparty(input: { name: string; category: CategoryId }): Promise<void>
+    /** Sends uncategorised counterparty names to the model. */
+    runAi(): Promise<{ categorized: number; skipped: string | null }>
+  }
   analysis: {
+    recurring(input: { scope: AnalysisScope; months: number }): Promise<RecurringItem[]>
+    insights(input: { scope: AnalysisScope }): Promise<Insight[]>
     monthly(input: { scope: AnalysisScope; months: number }): Promise<MonthSummary[]>
     balanceHistory(input: { scope: AnalysisScope; days: number }): Promise<BalancePoint[]>
     topCounterparties(input: {
@@ -213,7 +256,15 @@ export const IPC = {
     save: 'chats:save',
     delete: 'chats:delete'
   },
+  categories: {
+    status: 'categories:status',
+    summary: 'categories:summary',
+    setForCounterparty: 'categories:setForCounterparty',
+    runAi: 'categories:runAi'
+  },
   analysis: {
+    recurring: 'analysis:recurring',
+    insights: 'analysis:insights',
     monthly: 'analysis:monthly',
     balanceHistory: 'analysis:balanceHistory',
     topCounterparties: 'analysis:topCounterparties'

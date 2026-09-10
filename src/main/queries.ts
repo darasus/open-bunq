@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, inArray, like, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { AccountLabel, AccountRow, TransactionQuery, TransactionRow } from '../shared/ipc'
 import { getDb } from './db'
-import { account, transaction } from './db/schema'
+import { account, counterparty, transaction } from './db/schema'
 
 export function listAccounts(): AccountRow[] {
   return getDb()
@@ -53,6 +53,15 @@ export function listTransactions(query: TransactionQuery): {
       or(like(transaction.counterpartyName, pattern), like(transaction.description, pattern))!
     )
   }
+  if (query.category) {
+    filters.push(
+      query.category === 'transfers'
+        ? sql`${transaction.counterpartyIban} IN (SELECT iban FROM account WHERE iban IS NOT NULL)`
+        : query.category === 'other'
+          ? sql`COALESCE(${counterparty.category}, 'other') = 'other' AND (${transaction.counterpartyIban} IS NULL OR ${transaction.counterpartyIban} NOT IN (SELECT iban FROM account WHERE iban IS NOT NULL))`
+          : sql`${counterparty.category} = ${query.category}`
+    )
+  }
   if (query.from) filters.push(gte(transaction.createdAt, query.from))
   if (query.to) filters.push(lt(transaction.createdAt, query.to))
   const where = filters.length > 0 ? and(...filters) : undefined
@@ -75,9 +84,11 @@ export function listTransactions(query: TransactionQuery): {
       counterpartyName: transaction.counterpartyName,
       counterpartyIban: transaction.counterpartyIban,
       internal: sql<boolean>`${transaction.counterpartyIban} IN ${ownIbans}`.mapWith(Boolean),
+      category: sql<string>`CASE WHEN ${transaction.counterpartyIban} IN ${ownIbans} THEN 'transfers' ELSE COALESCE(${counterparty.category}, 'other') END`,
       createdAt: transaction.createdAt
     })
     .from(transaction)
+    .leftJoin(counterparty, eq(counterparty.name, transaction.counterpartyName))
     .where(where)
     .orderBy(desc(transaction.createdAt), desc(transaction.id))
     .limit(limit)
@@ -88,6 +99,7 @@ export function listTransactions(query: TransactionQuery): {
     db
       .select({ count: sql<number>`count(*)` })
       .from(transaction)
+      .leftJoin(counterparty, eq(counterparty.name, transaction.counterpartyName))
       .where(where)
       .get()?.count ?? 0
   return { rows, total }

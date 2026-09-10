@@ -137,9 +137,9 @@ System prompt: personal finance analyst, EUR, cites accounts and ranges used, ne
 
 **M2 — Overview. Done 2026-09-10.** Balances, month compare, transactions table, sparklines, sync UX.
 
-**M3 — Chat.** Provider key settings, IPC streaming transport, tools, AI Elements UI, disclosure panel, local threads, local-only mode.
+**M3 — Chat. Done 2026-09-10 (model call untested without a key).** Provider key settings, IPC streaming transport, tools, AI Elements UI, disclosure panel, local threads, local-only mode.
 
-**M4 — Smart analysis.** Categorization (batched names), recurring detection, insights, anomalies, read-only SQL tool.
+**M4 — Smart analysis. Done 2026-09-10.** Categorization (batched names), recurring detection, insights, anomalies, read-only SQL tool.
 
 **M5 — Ship.** Network allow-list, CSP, wipe-data, auto-update, macOS signing + notarization, Windows build, CI from `sourcegeek-desktop`, README with the trust model, Vercel landing page.
 
