@@ -5,6 +5,7 @@ import icon from '../../resources/icon.png?asset'
 import { registerIpc, syncWithBroadcast } from './ipc'
 import { closeDb, getDb } from './db'
 import { failInterruptedSyncs } from './bunq/sync'
+import { closeReadonlyDb } from './ai/readonly-sql'
 
 /**
  * The renderer must never talk to the network. Its only job is to render what
@@ -87,4 +88,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-app.on('before-quit', () => closeDb())
+app.on('before-quit', () => {
+  closeReadonlyDb()
+  closeDb()
+})

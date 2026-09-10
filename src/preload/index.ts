@@ -4,6 +4,7 @@ import {
   type AccountLabel,
   type AnalysisScope,
   type BunqEnvironment,
+  type ChatEvent,
   type OpenBunqApi,
   type SettingKey,
   type SyncProgress,
@@ -45,6 +46,33 @@ const api: OpenBunqApi = {
   },
   transactions: {
     list: (query: TransactionQuery) => ipcRenderer.invoke(IPC.transactions.list, query)
+  },
+  ai: {
+    getStatus: () => ipcRenderer.invoke(IPC.ai.getStatus),
+    setKey: (key: string) => ipcRenderer.invoke(IPC.ai.setKey, key),
+    clearKey: () => ipcRenderer.invoke(IPC.ai.clearKey)
+  },
+  chat: {
+    start: (input: { requestId: string; chatId: string; messages: unknown[] }) =>
+      ipcRenderer.invoke(IPC.chat.start, input),
+    abort: (requestId: string) => ipcRenderer.invoke(IPC.chat.abort, requestId),
+    onEvent: (requestId: string, listener: (event: ChatEvent) => void) => {
+      const handler = (
+        _event: IpcRendererEvent,
+        payload: { requestId: string; event: ChatEvent }
+      ): void => {
+        if (payload.requestId === requestId) listener(payload.event)
+      }
+      ipcRenderer.on(IPC.chat.event, handler)
+      return () => ipcRenderer.off(IPC.chat.event, handler)
+    }
+  },
+  chats: {
+    list: () => ipcRenderer.invoke(IPC.chats.list),
+    get: (id: string) => ipcRenderer.invoke(IPC.chats.get, id),
+    save: (input: { id: string; title: string; messages: unknown[] }) =>
+      ipcRenderer.invoke(IPC.chats.save, input),
+    delete: (id: string) => ipcRenderer.invoke(IPC.chats.delete, id)
   },
   analysis: {
     monthly: (input: { scope: AnalysisScope; months: number }) =>

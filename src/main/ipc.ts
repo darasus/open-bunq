@@ -2,7 +2,9 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import {
   IPC,
   type AccountLabel,
+  type AiStatus,
   type AnalysisScope,
+  type ChatEvent,
   type AppInfo,
   type BunqEnvironment,
   type BunqStatus,
@@ -22,6 +24,10 @@ import { isSyncing, runSync, wipeFinancialData } from './bunq/sync'
 import { getDbPath } from './db'
 import { listAccounts, listTransactions, setAccountLabel } from './queries'
 import { balanceHistory, monthlySummary, topCounterparties } from './analysis'
+import { abortChat, DEFAULT_MODEL, MODELS, streamChat } from './ai/chat'
+import { deleteAllChats, deleteChat, getChat, listChats, saveChat } from './chats'
+import { is } from '@electron-toolkit/utils'
+import { deleteSecret, getSecret, setSecret } from './keychain'
 import { getSetting, setSetting } from './settings'
 
 const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'doc.bunq.com', 'www.bunq.com'])
@@ -93,7 +99,10 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.bunq.disconnect, (_event, input: { wipeData?: unknown }) => {
     if (isSyncing()) throw new Error('Wait for the running sync to finish')
     clearContext()
-    if (input?.wipeData === true) wipeFinancialData()
+    if (input?.wipeData === true) {
+      wipeFinancialData()
+      deleteAllChats()
+    }
   })
 
   ipcMain.handle(IPC.bunq.createSandboxKey, () => createSandboxApiKey())
@@ -133,6 +142,58 @@ export function registerIpc(): void {
       offset: typeof query?.offset === 'number' ? query.offset : 0
     })
   )
+
+  ipcMain.handle(IPC.ai.getStatus, (): AiStatus => ({
+    hasKey: getSecret('ai.apiKey') !== null || (is.dev && !!process.env.ANTHROPIC_API_KEY),
+    model: getSetting('ai.model') ?? DEFAULT_MODEL,
+    localOnly: getSetting('ai.localOnly') === 'true',
+    models: [...MODELS]
+  }))
+  ipcMain.handle(IPC.ai.setKey, (_event, key: unknown) => {
+    if (typeof key !== 'string' || key.trim().length < 20)
+      throw new Error('That does not look like an API key')
+    setSecret('ai.apiKey', key.trim())
+  })
+  ipcMain.handle(IPC.ai.clearKey, () => deleteSecret('ai.apiKey'))
+
+  ipcMain.handle(
+    IPC.chat.start,
+    async (event, input: { requestId: unknown; chatId: unknown; messages: unknown }) => {
+      if (typeof input?.requestId !== 'string' || !Array.isArray(input?.messages)) {
+        throw new Error('Invalid chat request')
+      }
+      const requestId = input.requestId
+      const sender = event.sender
+      const send = (chatEvent: ChatEvent): void => {
+        if (!sender.isDestroyed()) sender.send(IPC.chat.event, { requestId, event: chatEvent })
+      }
+      await streamChat(requestId, input.messages as never, send)
+    }
+  )
+  ipcMain.handle(IPC.chat.abort, (_event, requestId: unknown) => {
+    if (typeof requestId === 'string') abortChat(requestId)
+  })
+
+  ipcMain.handle(IPC.chats.list, () => listChats())
+  ipcMain.handle(IPC.chats.get, (_event, id: unknown) =>
+    typeof id === 'string' ? getChat(id) : null
+  )
+  ipcMain.handle(
+    IPC.chats.save,
+    (_event, input: { id: unknown; title: unknown; messages: unknown }) => {
+      if (
+        typeof input?.id !== 'string' ||
+        typeof input?.title !== 'string' ||
+        !Array.isArray(input?.messages)
+      ) {
+        throw new Error('Invalid chat')
+      }
+      saveChat({ id: input.id, title: input.title.slice(0, 120), messages: input.messages })
+    }
+  )
+  ipcMain.handle(IPC.chats.delete, (_event, id: unknown) => {
+    if (typeof id === 'string') deleteChat(id)
+  })
 
   const scopeOf = (input: { scope?: AnalysisScope }): AnalysisScope => ({
     accountId: typeof input?.scope?.accountId === 'number' ? input.scope.accountId : undefined,

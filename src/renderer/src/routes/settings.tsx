@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { AiSettingsCard } from '@/components/ai-settings-card'
 import { ConnectBunqCard } from '@/components/connect-bunq-card'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
@@ -11,6 +12,7 @@ export function SettingsPage(): React.JSX.Element {
       <PageHeader title="Settings" />
       <div className="max-w-2xl space-y-8">
         <ConnectBunqCard />
+        <AiSettingsCard />
 
         <section className="space-y-3">
           <h2 className="text-sm font-medium">Storage</h2>

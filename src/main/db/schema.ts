@@ -89,3 +89,12 @@ export const syncRun = sqliteTable('sync_run', {
   transactionsSynced: integer('transactions_synced').notNull().default(0),
   error: text('error')
 })
+
+/** A chat thread. Messages are stored as AI SDK UIMessage JSON; nothing ever leaves the machine. */
+export const chat = sqliteTable('chat', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  messages: text('messages', { mode: 'json' }).notNull().$type<unknown[]>(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull()
+})

@@ -97,6 +97,19 @@ export type BalancePoint = { day: string; balanceCents: number }
 
 export type CounterpartyTotal = { name: string; spentCents: number; count: number }
 
+/** Streamed from main while a chat turn runs. `chunk` is an AI SDK UIMessageChunk. */
+export type ChatEvent =
+  { type: 'chunk'; chunk: unknown } | { type: 'done' } | { type: 'error'; message: string }
+
+export type ChatSummary = { id: string; title: string; createdAt: number; updatedAt: number }
+
+export type AiStatus = {
+  hasKey: boolean
+  model: string
+  localOnly: boolean
+  models: { id: string; name: string; note: string }[]
+}
+
 export type OpenBunqApi = {
   app: {
     getInfo(): Promise<AppInfo>
@@ -127,6 +140,24 @@ export type OpenBunqApi = {
   }
   transactions: {
     list(query: TransactionQuery): Promise<{ rows: TransactionRow[]; total: number }>
+  }
+  ai: {
+    getStatus(): Promise<AiStatus>
+    /** Stores the provider key in the OS keychain. */
+    setKey(key: string): Promise<void>
+    clearKey(): Promise<void>
+  }
+  chat: {
+    /** Starts a turn. Resolves when the stream has finished (or failed). */
+    start(input: { requestId: string; chatId: string; messages: unknown[] }): Promise<void>
+    abort(requestId: string): Promise<void>
+    onEvent(requestId: string, listener: (event: ChatEvent) => void): () => void
+  }
+  chats: {
+    list(): Promise<ChatSummary[]>
+    get(id: string): Promise<{ id: string; title: string; messages: unknown[] } | null>
+    save(input: { id: string; title: string; messages: unknown[] }): Promise<void>
+    delete(id: string): Promise<void>
   }
   analysis: {
     monthly(input: { scope: AnalysisScope; months: number }): Promise<MonthSummary[]>
@@ -165,6 +196,22 @@ export const IPC = {
   },
   transactions: {
     list: 'transactions:list'
+  },
+  ai: {
+    getStatus: 'ai:getStatus',
+    setKey: 'ai:setKey',
+    clearKey: 'ai:clearKey'
+  },
+  chat: {
+    start: 'chat:start',
+    abort: 'chat:abort',
+    event: 'chat:event'
+  },
+  chats: {
+    list: 'chats:list',
+    get: 'chats:get',
+    save: 'chats:save',
+    delete: 'chats:delete'
   },
   analysis: {
     monthly: 'analysis:monthly',
