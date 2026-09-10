@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import {
   IPC,
+  type AccountLabel,
   type AppInfo,
   type BunqEnvironment,
   type BunqStatus,
@@ -18,7 +19,7 @@ import {
 } from './bunq/api'
 import { isSyncing, runSync, wipeFinancialData } from './bunq/sync'
 import { getDbPath } from './db'
-import { listAccounts, listTransactions } from './queries'
+import { listAccounts, listTransactions, setAccountLabel } from './queries'
 import { getSetting, setSetting } from './settings'
 
 const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'doc.bunq.com', 'www.bunq.com'])
@@ -112,9 +113,16 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.accounts.list, () => listAccounts())
+  ipcMain.handle(IPC.accounts.setLabel, (_event, input: { accountId: unknown; label: unknown }) => {
+    const label = input?.label as AccountLabel
+    if (typeof input?.accountId !== 'number') throw new Error('accountId is required')
+    if (label !== 'personal' && label !== 'business') throw new Error('Invalid label')
+    setAccountLabel(input.accountId, label)
+  })
   ipcMain.handle(IPC.transactions.list, (_event, query: TransactionQuery) =>
     listTransactions({
       accountId: typeof query?.accountId === 'number' ? query.accountId : undefined,
+      label: query?.label === 'personal' || query?.label === 'business' ? query.label : undefined,
       limit: typeof query?.limit === 'number' ? query.limit : 50,
       offset: typeof query?.offset === 'number' ? query.offset : 0
     })

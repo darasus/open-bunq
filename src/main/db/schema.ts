@@ -24,6 +24,15 @@ export const account = sqliteTable(
   {
     id: integer('id').primaryKey(),
     userId: integer('user_id').notNull(),
+    /** Which kind of bunq user owns the account. Company users hold business accounts. */
+    ownerKind: text('owner_kind', { enum: ['person', 'company'] })
+      .notNull()
+      .default('person'),
+    /** personal | business. Derived from ownerKind unless the user overrides it. */
+    label: text('label', { enum: ['personal', 'business'] })
+      .notNull()
+      .default('personal'),
+    labelOverridden: integer('label_overridden', { mode: 'boolean' }).notNull().default(false),
     /** bank | savings | joint | external | external_savings | card … derived from the bunq object name */
     type: text('type').notNull(),
     name: text('name').notNull(),

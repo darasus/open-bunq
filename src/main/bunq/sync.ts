@@ -3,7 +3,7 @@ import type { SyncProgress, SyncResult } from '../../shared/ipc'
 import { getDb } from '../db'
 import { account, syncRun, transaction } from '../db/schema'
 import { getSetting } from '../settings'
-import { markSynced, request, requireUserId, type Pagination } from './api'
+import { listUsers, markSynced, request, type BunqUser, type Pagination } from './api'
 import { parseBunqTimestamp, toCents } from './money'
 
 type Amount = { currency: string; value: string }
@@ -45,6 +45,33 @@ export function isSyncing(): boolean {
   return running
 }
 
+/**
+ * bunq only separates business accounts into a company user for B.V.-style entities.
+ * Sole proprietors keep them under the person user, so fall back to the account name
+ * and the IBAN holder name. The user can always override the result.
+ */
+const BUSINESS_HINTS = [
+  'business',
+  'zakelijk',
+  'bedrijf',
+  'b.v.',
+  ' bv',
+  'v.o.f',
+  ' vof',
+  'holding',
+  'ltd',
+  'llc',
+  'gmbh',
+  'inc.',
+  'company'
+]
+
+function looksLikeBusiness(raw: RawAccount): boolean {
+  const ibanName = raw.alias?.find((alias) => alias.type === 'IBAN')?.name ?? ''
+  const haystack = ` ${raw.description} ${ibanName} `.toLowerCase()
+  return BUSINESS_HINTS.some((hint) => haystack.includes(hint))
+}
+
 function accountTypeFromKey(key: string): string {
   // "MonetaryAccountBank" → "bank", "MonetaryAccountExternalSavings" → "external_savings"
   return key
@@ -53,7 +80,8 @@ function accountTypeFromKey(key: string): string {
     .toLowerCase()
 }
 
-async function syncAccounts(userId: number): Promise<number[]> {
+async function syncAccounts(user: BunqUser): Promise<number[]> {
+  const userId = user.id
   const result = await request<Record<string, RawAccount>>(
     'GET',
     `/user/${userId}/monetary-account?count=${PAGE_SIZE}`
@@ -66,8 +94,10 @@ async function syncAccounts(userId: number): Promise<number[]> {
     const [key, raw] = Object.entries(item)[0] ?? []
     if (!key || !raw) continue
     const iban = raw.alias?.find((alias) => alias.type === 'IBAN')?.value ?? null
+    const label = user.kind === 'company' || looksLikeBusiness(raw) ? 'business' : 'personal'
     const values = {
       userId,
+      ownerKind: user.kind,
       type: accountTypeFromKey(key),
       name: raw.description,
       iban,
@@ -77,8 +107,11 @@ async function syncAccounts(userId: number): Promise<number[]> {
       updatedAt: now
     }
     db.insert(account)
-      .values({ id: raw.id, ...values, createdAt: parseBunqTimestamp(raw.created) })
-      .onConflictDoUpdate({ target: account.id, set: values })
+      .values({ id: raw.id, ...values, label, createdAt: parseBunqTimestamp(raw.created) })
+      .onConflictDoUpdate({
+        target: account.id,
+        set: { ...values, label: sql`CASE WHEN label_overridden = 1 THEN label ELSE ${label} END` }
+      })
       .run()
     ids.push(raw.id)
   }
@@ -213,6 +246,15 @@ async function syncAccountPayments(
   return fetched
 }
 
+/** Sync rows left in `running` by a crash or force-quit. Called once at startup. */
+export function failInterruptedSyncs(): void {
+  getDb()
+    .update(syncRun)
+    .set({ status: 'failed', finishedAt: Date.now(), error: 'Interrupted by app exit' })
+    .where(eq(syncRun.status, 'running'))
+    .run()
+}
+
 export async function runSync(onProgress: ProgressListener): Promise<SyncResult> {
   if (running) throw new Error('A sync is already running')
   running = true
@@ -225,13 +267,17 @@ export async function runSync(onProgress: ProgressListener): Promise<SyncResult>
 
   try {
     onProgress({ phase: 'accounts', message: 'Loading accounts' })
-    const userId = await requireUserId()
-    const accountIds = await syncAccounts(userId)
+    const users = await listUsers()
+    const owned: { userId: number; accountId: number }[] = []
+    for (const user of users) {
+      for (const accountId of await syncAccounts(user)) owned.push({ userId: user.id, accountId })
+    }
 
     let transactionsSynced = 0
-    for (const accountId of accountIds) {
+    for (const { userId, accountId } of owned) {
       transactionsSynced += await syncAccountPayments(userId, accountId, onProgress)
     }
+    const accountIds = owned
 
     markSynced()
     db.update(syncRun)

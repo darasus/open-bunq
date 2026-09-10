@@ -37,9 +37,14 @@ export type SyncProgress =
 
 export type SyncResult = { accountsSynced: number; transactionsSynced: number }
 
+export type AccountLabel = 'personal' | 'business'
+
 export type AccountRow = {
   id: number
   type: string
+  ownerKind: 'person' | 'company'
+  label: AccountLabel
+  labelOverridden: boolean
   name: string
   iban: string | null
   currency: string
@@ -65,6 +70,7 @@ export type TransactionRow = {
 
 export type TransactionQuery = {
   accountId?: number
+  label?: AccountLabel
   limit: number
   offset: number
 }
@@ -94,6 +100,8 @@ export type OpenBunqApi = {
   }
   accounts: {
     list(): Promise<AccountRow[]>
+    /** Manually mark an account personal or business. Sticks across syncs. */
+    setLabel(input: { accountId: number; label: AccountLabel }): Promise<void>
   }
   transactions: {
     list(query: TransactionQuery): Promise<{ rows: TransactionRow[]; total: number }>
@@ -121,7 +129,8 @@ export const IPC = {
     syncProgress: 'bunq:syncProgress'
   },
   accounts: {
-    list: 'accounts:list'
+    list: 'accounts:list',
+    setLabel: 'accounts:setLabel'
   },
   transactions: {
     list: 'transactions:list'

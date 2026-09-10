@@ -15,6 +15,13 @@
       "when": 1789038470641,
       "tag": "0001_purple_lord_tyger",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1789039765905,
+      "tag": "0002_careful_spiral",
+      "breakpoints": true
     }
   ]
 }

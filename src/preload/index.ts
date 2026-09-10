@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
+  type AccountLabel,
   type BunqEnvironment,
   type OpenBunqApi,
   type SettingKey,
@@ -37,7 +38,9 @@ const api: OpenBunqApi = {
     }
   },
   accounts: {
-    list: () => ipcRenderer.invoke(IPC.accounts.list)
+    list: () => ipcRenderer.invoke(IPC.accounts.list),
+    setLabel: (input: { accountId: number; label: AccountLabel }) =>
+      ipcRenderer.invoke(IPC.accounts.setLabel, input)
   },
   transactions: {
     list: (query: TransactionQuery) => ipcRenderer.invoke(IPC.transactions.list, query)

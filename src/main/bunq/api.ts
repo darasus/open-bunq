@@ -96,7 +96,7 @@ type RawRequest = {
   privateKeyPem?: string
 }
 
-/** One HTTP call with throttling and exponential backoff on 429. No session logic. */
+/** One HTTP call with throttling and exponential backoff on 429 and 5xx. No session logic. */
 async function rawRequest<T = BunqItem>(req: RawRequest): Promise<BunqResponse<T>> {
   const headers = baseHeaders()
   const bodyString = req.body === undefined ? '' : JSON.stringify(req.body)
@@ -112,7 +112,8 @@ async function rawRequest<T = BunqItem>(req: RawRequest): Promise<BunqResponse<T
       body: bodyString || undefined
     })
     const text = await response.text()
-    if (response.status === 429 && attempt < 5) {
+    const retryable = response.status === 429 || response.status >= 500
+    if (retryable && attempt < 5) {
       await sleep(2_000 * 2 ** attempt)
       continue
     }
@@ -329,6 +330,22 @@ export async function requireUserId(): Promise<number> {
     return user.id
   }
   return refreshed.userId
+}
+
+export type BunqUser = { id: number; kind: 'person' | 'company' }
+
+/** Every user the API key can act for. A personal key that was granted business access sees both. */
+export async function listUsers(): Promise<BunqUser[]> {
+  const result = await request('GET', '/user')
+  const users: BunqUser[] = []
+  for (const item of result.Response) {
+    const person = item['UserPerson'] as { id: number } | undefined
+    const company = item['UserCompany'] as { id: number } | undefined
+    if (person) users.push({ id: person.id, kind: 'person' })
+    if (company) users.push({ id: company.id, kind: 'company' })
+  }
+  if (users.length === 0) users.push({ id: await requireUserId(), kind: 'person' })
+  return users
 }
 
 export function markSynced(): void {

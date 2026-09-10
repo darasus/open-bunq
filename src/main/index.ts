@@ -4,6 +4,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerIpc, syncWithBroadcast } from './ipc'
 import { closeDb, getDb } from './db'
+import { failInterruptedSyncs } from './bunq/sync'
 
 /**
  * The renderer must never talk to the network. Its only job is to render what
@@ -72,6 +73,7 @@ app.whenReady().then(() => {
 
   lockDownRendererNetwork()
   getDb() // opens the SQLite file and applies pending migrations
+  failInterruptedSyncs()
   registerIpc()
   createWindow()
   scheduleSync()

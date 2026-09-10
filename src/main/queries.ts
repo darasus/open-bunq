@@ -1,5 +1,5 @@
-import { desc, eq, sql } from 'drizzle-orm'
-import type { AccountRow, TransactionQuery, TransactionRow } from '../shared/ipc'
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import type { AccountLabel, AccountRow, TransactionQuery, TransactionRow } from '../shared/ipc'
 import { getDb } from './db'
 import { account, transaction } from './db/schema'
 
@@ -8,6 +8,9 @@ export function listAccounts(): AccountRow[] {
     .select({
       id: account.id,
       type: account.type,
+      ownerKind: account.ownerKind,
+      label: account.label,
+      labelOverridden: account.labelOverridden,
       name: account.name,
       iban: account.iban,
       currency: account.currency,
@@ -21,12 +24,30 @@ export function listAccounts(): AccountRow[] {
     .all()
 }
 
+export function setAccountLabel(accountId: number, label: AccountLabel): void {
+  getDb()
+    .update(account)
+    .set({ label, labelOverridden: true, updatedAt: Date.now() })
+    .where(eq(account.id, accountId))
+    .run()
+}
+
 export function listTransactions(query: TransactionQuery): {
   rows: TransactionRow[]
   total: number
 } {
   const db = getDb()
-  const where = query.accountId ? eq(transaction.accountId, query.accountId) : undefined
+  const filters: SQL[] = []
+  if (query.accountId) filters.push(eq(transaction.accountId, query.accountId))
+  if (query.label) {
+    filters.push(
+      inArray(
+        transaction.accountId,
+        db.select({ id: account.id }).from(account).where(eq(account.label, query.label))
+      )
+    )
+  }
+  const where = filters.length > 0 ? and(...filters) : undefined
   const limit = Math.min(Math.max(query.limit, 1), 500)
 
   const rows = db
