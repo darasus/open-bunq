@@ -1,9 +1,49 @@
-import { app, ipcMain, shell } from 'electron'
-import { IPC, type AppInfo, type SettingKey } from '../shared/ipc'
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import {
+  IPC,
+  type AppInfo,
+  type BunqEnvironment,
+  type BunqStatus,
+  type SettingKey,
+  type SyncProgress,
+  type SyncResult,
+  type TransactionQuery
+} from '../shared/ipc'
+import {
+  clearContext,
+  connect,
+  createSandboxApiKey,
+  getContext,
+  requestSandboxTopUp
+} from './bunq/api'
+import { isSyncing, runSync, wipeFinancialData } from './bunq/sync'
 import { getDbPath } from './db'
+import { listAccounts, listTransactions } from './queries'
 import { getSetting, setSetting } from './settings'
 
 const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'doc.bunq.com', 'www.bunq.com'])
+
+function broadcast(channel: string, payload: unknown): void {
+  for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, payload)
+}
+
+export function getBunqStatus(): BunqStatus {
+  const context = getContext()
+  return {
+    connected: context !== null,
+    environment: context?.environment ?? null,
+    userId: context?.userId ?? null,
+    connectedAt: context?.connectedAt ?? null,
+    lastSyncedAt: context?.lastSyncedAt ?? null,
+    syncing: isSyncing()
+  }
+}
+
+/** Runs a sync and streams progress to every window. Safe to call when already syncing. */
+export async function syncWithBroadcast(): Promise<SyncResult | null> {
+  if (isSyncing() || !getContext()) return null
+  return runSync((progress: SyncProgress) => broadcast(IPC.bunq.syncProgress, progress))
+}
 
 export function registerIpc(): void {
   ipcMain.handle(IPC.app.getInfo, (): AppInfo => ({
@@ -29,4 +69,54 @@ export function registerIpc(): void {
     if (typeof value !== 'string') throw new Error('Setting value must be a string')
     setSetting(key, value)
   })
+
+  ipcMain.handle(IPC.bunq.getStatus, () => getBunqStatus())
+
+  ipcMain.handle(
+    IPC.bunq.connect,
+    async (_event, input: { apiKey: unknown; environment: unknown }): Promise<BunqStatus> => {
+      const apiKey = typeof input?.apiKey === 'string' ? input.apiKey.trim() : ''
+      const environment = input?.environment as BunqEnvironment
+      if (!apiKey) throw new Error('API key is required')
+      if (environment !== 'sandbox' && environment !== 'production')
+        throw new Error('Invalid environment')
+      if (getContext()) throw new Error('Already connected. Disconnect first.')
+      await connect(apiKey, environment)
+      void syncWithBroadcast().catch(() => undefined)
+      return getBunqStatus()
+    }
+  )
+
+  ipcMain.handle(IPC.bunq.disconnect, (_event, input: { wipeData?: unknown }) => {
+    if (isSyncing()) throw new Error('Wait for the running sync to finish')
+    clearContext()
+    if (input?.wipeData === true) wipeFinancialData()
+  })
+
+  ipcMain.handle(IPC.bunq.createSandboxKey, () => createSandboxApiKey())
+
+  ipcMain.handle(IPC.bunq.sandboxTopUp, async () => {
+    const target = listAccounts().find((a) => a.status === 'ACTIVE')
+    if (!target) throw new Error('Sync at least once so there is an account to top up')
+    await requestSandboxTopUp(target.id)
+    // bunq's sandbox settles the request asynchronously; give it a moment before pulling it in.
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+    void syncWithBroadcast().catch(() => undefined)
+  })
+
+  ipcMain.handle(IPC.bunq.sync, async () => {
+    if (!getContext()) throw new Error('bunq is not connected')
+    const result = await syncWithBroadcast()
+    if (!result) throw new Error('A sync is already running')
+    return result
+  })
+
+  ipcMain.handle(IPC.accounts.list, () => listAccounts())
+  ipcMain.handle(IPC.transactions.list, (_event, query: TransactionQuery) =>
+    listTransactions({
+      accountId: typeof query?.accountId === 'number' ? query.accountId : undefined,
+      limit: typeof query?.limit === 'number' ? query.limit : 50,
+      offset: typeof query?.offset === 'number' ? query.offset : 0
+    })
+  )
 }

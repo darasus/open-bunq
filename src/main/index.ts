@@ -2,7 +2,7 @@ import { app, BrowserWindow, session, shell } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { registerIpc } from './ipc'
+import { registerIpc, syncWithBroadcast } from './ipc'
 import { closeDb, getDb } from './db'
 
 /**
@@ -17,6 +17,17 @@ function lockDownRendererNetwork(): void {
     const isDevServer = is.dev && url.hostname === 'localhost'
     callback({ cancel: !(isLocalFile || isDevServer) })
   })
+}
+
+const SYNC_INTERVAL_MS = 15 * 60 * 1000
+
+/** Sync on launch and every 15 minutes while the app is open. Nothing runs when it is closed. */
+function scheduleSync(): void {
+  const run = (): void => {
+    void syncWithBroadcast().catch((error) => console.error('[sync]', error))
+  }
+  setTimeout(run, 2_000)
+  setInterval(run, SYNC_INTERVAL_MS)
 }
 
 function createWindow(): void {
@@ -63,6 +74,7 @@ app.whenReady().then(() => {
   getDb() // opens the SQLite file and applies pending migrations
   registerIpc()
   createWindow()
+  scheduleSync()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

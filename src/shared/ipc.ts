@@ -16,7 +16,58 @@ export type AppInfo = {
   dbPath: string
 }
 
-export type SettingKey = 'bunq.environment' | 'ai.model' | 'ai.localOnly'
+export type SettingKey = 'bunq.backfillMonths' | 'ai.model' | 'ai.localOnly'
+
+export type BunqEnvironment = 'sandbox' | 'production'
+
+export type BunqStatus = {
+  connected: boolean
+  environment: BunqEnvironment | null
+  userId: number | null
+  connectedAt: number | null
+  lastSyncedAt: number | null
+  syncing: boolean
+}
+
+export type SyncProgress =
+  | { phase: 'accounts'; message: string }
+  | { phase: 'payments'; accountId: number; accountName: string; fetched: number; message: string }
+  | { phase: 'done'; accountsSynced: number; transactionsSynced: number }
+  | { phase: 'error'; message: string }
+
+export type SyncResult = { accountsSynced: number; transactionsSynced: number }
+
+export type AccountRow = {
+  id: number
+  type: string
+  name: string
+  iban: string | null
+  currency: string
+  balanceCents: number
+  status: string
+  backfillDone: boolean
+  lastSyncedAt: number | null
+}
+
+export type TransactionRow = {
+  id: number
+  accountId: number
+  amountCents: number
+  currency: string
+  balanceAfterCents: number | null
+  description: string
+  type: string
+  subType: string | null
+  counterpartyName: string
+  counterpartyIban: string | null
+  createdAt: number
+}
+
+export type TransactionQuery = {
+  accountId?: number
+  limit: number
+  offset: number
+}
 
 export type OpenBunqApi = {
   app: {
@@ -27,6 +78,25 @@ export type OpenBunqApi = {
   settings: {
     get(key: SettingKey): Promise<string | null>
     set(key: SettingKey, value: string): Promise<void>
+  }
+  bunq: {
+    getStatus(): Promise<BunqStatus>
+    /** Registers the API key with bunq and stores all secrets in the OS keychain. */
+    connect(input: { apiKey: string; environment: BunqEnvironment }): Promise<BunqStatus>
+    /** Removes keys and context. With `wipeData`, also deletes accounts and transactions. */
+    disconnect(input: { wipeData: boolean }): Promise<void>
+    /** Creates a throwaway sandbox user and returns its API key. */
+    createSandboxKey(): Promise<string>
+    /** Sandbox only: asks bunq's test counterparty to send €500 so there is something to sync. */
+    sandboxTopUp(): Promise<void>
+    sync(): Promise<SyncResult>
+    onSyncProgress(listener: (progress: SyncProgress) => void): () => void
+  }
+  accounts: {
+    list(): Promise<AccountRow[]>
+  }
+  transactions: {
+    list(query: TransactionQuery): Promise<{ rows: TransactionRow[]; total: number }>
   }
 }
 
@@ -40,5 +110,20 @@ export const IPC = {
   settings: {
     get: 'settings:get',
     set: 'settings:set'
+  },
+  bunq: {
+    getStatus: 'bunq:getStatus',
+    connect: 'bunq:connect',
+    disconnect: 'bunq:disconnect',
+    createSandboxKey: 'bunq:createSandboxKey',
+    sandboxTopUp: 'bunq:sandboxTopUp',
+    sync: 'bunq:sync',
+    syncProgress: 'bunq:syncProgress'
+  },
+  accounts: {
+    list: 'accounts:list'
+  },
+  transactions: {
+    list: 'transactions:list'
   }
 } as const

@@ -2,6 +2,7 @@ import { Link, Outlet } from '@tanstack/react-router'
 import { LayoutDashboard, MessageSquare, Settings, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { LocalOnlyBadge } from './local-only-badge'
+import { SyncIndicator } from './sync-indicator'
 
 const nav = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
@@ -36,6 +37,7 @@ export function AppShell(): React.JSX.Element {
             </Link>
           ))}
         </nav>
+        <SyncIndicator />
         <div className="p-3">
           <LocalOnlyBadge />
         </div>

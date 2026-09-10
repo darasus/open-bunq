@@ -1,8 +1,82 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 /** Small key/value store for non-secret app settings. Secrets live in the OS keychain. */
 export const setting = sqliteTable('setting', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull()
+})
+
+/** Non-secret state of the bunq connection. Always a single row with id 1. Tokens are in the keychain. */
+export const bunqContext = sqliteTable('bunq_context', {
+  id: integer('id').primaryKey(),
+  environment: text('environment', { enum: ['sandbox', 'production'] }).notNull(),
+  installationId: integer('installation_id'),
+  deviceId: integer('device_id'),
+  userId: integer('user_id'),
+  sessionExpiresAt: integer('session_expires_at'),
+  connectedAt: integer('connected_at'),
+  lastSyncedAt: integer('last_synced_at')
+})
+
+export const account = sqliteTable(
+  'account',
+  {
+    id: integer('id').primaryKey(),
+    userId: integer('user_id').notNull(),
+    /** bank | savings | joint | external | external_savings | card … derived from the bunq object name */
+    type: text('type').notNull(),
+    name: text('name').notNull(),
+    iban: text('iban'),
+    currency: text('currency').notNull(),
+    balanceCents: integer('balance_cents').notNull(),
+    status: text('status').notNull(),
+    /** Highest payment id we have stored. Incremental sync fetches newer than this. */
+    newestPaymentId: integer('newest_payment_id'),
+    /** Lowest payment id we have stored. Backfill fetches older than this. */
+    oldestPaymentId: integer('oldest_payment_id'),
+    backfillDone: integer('backfill_done', { mode: 'boolean' }).notNull().default(false),
+    lastSyncedAt: integer('last_synced_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull()
+  },
+  (table) => [index('idx_account_status').on(table.status)]
+)
+
+export const transaction = sqliteTable(
+  'transaction',
+  {
+    /** bunq payment id */
+    id: integer('id').primaryKey(),
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => account.id, { onDelete: 'cascade' }),
+    amountCents: integer('amount_cents').notNull(),
+    currency: text('currency').notNull(),
+    balanceAfterCents: integer('balance_after_cents'),
+    description: text('description').notNull(),
+    type: text('type').notNull(),
+    subType: text('sub_type'),
+    merchantReference: text('merchant_reference'),
+    counterpartyName: text('counterparty_name').notNull(),
+    counterpartyIban: text('counterparty_iban'),
+    ownIban: text('own_iban'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull()
+  },
+  (table) => [
+    index('idx_transaction_account_created').on(table.accountId, table.createdAt),
+    index('idx_transaction_created').on(table.createdAt),
+    index('idx_transaction_counterparty').on(table.counterpartyName)
+  ]
+)
+
+export const syncRun = sqliteTable('sync_run', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  startedAt: integer('started_at').notNull(),
+  finishedAt: integer('finished_at'),
+  status: text('status', { enum: ['running', 'completed', 'failed'] }).notNull(),
+  accountsSynced: integer('accounts_synced').notNull().default(0),
+  transactionsSynced: integer('transactions_synced').notNull().default(0),
+  error: text('error')
 })
