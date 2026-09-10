@@ -131,9 +131,9 @@ System prompt: personal finance analyst, EUR, cites accounts and ranges used, ne
 
 ## 8. Milestones
 
-**M0 — Scaffold.** electron-vite (React + TS), Tailwind 4, shadcn, AI Elements, TanStack Router, electron-builder config, GitHub repo, first `pnpm dev` window with the Privacy page and empty shell.
+**M0 — Scaffold. Done 2026-09-10.** electron-vite (React + TS), Tailwind 4, shadcn, AI Elements, TanStack Router, electron-builder config, GitHub repo, first `pnpm dev` window with the Privacy page and empty shell.
 
-**M1 — bunq in main.** keychain, RSA signing, installation/device/session flow with persistence, accounts + payments sync with pagination and backoff, sandbox mode, IPC surface, Connect flow UI. Verify outbound hosts.
+**M1 — bunq in main. Done 2026-09-10, verified against sandbox.** keychain, RSA signing, installation/device/session flow with persistence, accounts + payments sync with pagination and backoff, sandbox mode, IPC surface, Connect flow UI. Verify outbound hosts.
 
 **M2 — Overview.** Balances, month compare, transactions table, sparklines, sync UX.
 
