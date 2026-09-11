@@ -209,6 +209,7 @@ export function registerIpc(): void {
         typeof query?.search === 'string' && query.search.trim() ? query.search.trim() : undefined,
       from: typeof query?.from === 'number' ? query.from : undefined,
       to: typeof query?.to === 'number' ? query.to : undefined,
+      category: isCategoryId(query?.category) ? query.category : undefined,
       limit: typeof query?.limit === 'number' ? query.limit : 50,
       offset: typeof query?.offset === 'number' ? query.offset : 0
     })
