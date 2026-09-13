@@ -38,7 +38,9 @@ export const ALLOWED_HOSTS = [...BUNQ_HOSTS, ...AI_HOSTS, ...UPDATE_HOSTS]
 /** Installs the allow-list on the global fetch. Call once at startup before anything else. */
 export function lockDownMainNetwork(): void {
   const original = globalThis.fetch
-  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+  // Async so a blocked host rejects the returned promise instead of throwing synchronously,
+  // which is what every caller of fetch expects.
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
     assertAllowedUrl(url)
     return original(input, init)

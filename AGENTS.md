@@ -5,4 +5,5 @@
 - Secrets go through Electron `safeStorage`, never into SQLite or settings.
 - Schema changes: edit `src/main/db/schema.ts`, run `pnpm db:generate`, commit the `drizzle/` output.
 - UI: shadcn/ui components in `src/renderer/src/components/ui`, AI Elements for chat.
-- pnpm only. `pnpm typecheck` before committing.
+- pnpm only. `pnpm typecheck`, `pnpm lint` and `pnpm test` before committing.
+- Tests are vitest, colocated as `*.test.ts` under `src/main`. They run under plain Node with `electron` aliased to `src/main/__tests__/mocks`, against a real migrated SQLite file in a temp dir. Cover pure logic and SQL there, not the UI.

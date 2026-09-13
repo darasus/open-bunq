@@ -80,7 +80,7 @@ const RULES: [CategoryId, string[]][] = [
     'transport',
     [
       'ns ',
-      'ns-',
+      ' ns-',
       'nsreizigers',
       'gvb',
       'ret ',
@@ -205,7 +205,7 @@ const RULES: [CategoryId, string[]][] = [
       'interpolis',
       'centraal beheer',
       'univé',
-      'unive',
+      'unive ',
       'fbto',
       'ohra',
       'ditzo',
@@ -394,10 +394,15 @@ const RULES: [CategoryId, string[]][] = [
   ]
 ]
 
+/**
+ * Keywords match anywhere in the name, so Dutch compounds like "Rijksmuseum" still hit
+ * "museum". A keyword written with a trailing space ("ns ", "ah ") is short enough to be
+ * ambiguous and is matched as a whole word instead, so "Hans" is not a train ticket.
+ */
 export function categoryByRule(name: string): CategoryId {
   const haystack = ` ${name.toLowerCase().replace(/\s+/g, ' ')} `
   for (const [category, keywords] of RULES) {
-    if (keywords.some((k) => haystack.includes(k))) return category
+    if (keywords.some((k) => haystack.includes(k.endsWith(' ') ? ` ${k}` : k))) return category
   }
   return 'other'
 }

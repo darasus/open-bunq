@@ -46,6 +46,7 @@ pnpm dev
 
 ```bash
 pnpm typecheck
+pnpm test             # vitest over the main-process logic, with a throwaway SQLite file
 pnpm db:generate      # after editing src/main/db/schema.ts
 pnpm build:mac        # unsigned local build into release/
 ```
