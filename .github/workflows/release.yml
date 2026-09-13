@@ -32,9 +32,17 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        shell: bash
         run: |
+          # An empty CSC_LINK makes electron-builder try to open "" as a certificate file, so
+          # drop the signing variables entirely when the secrets are not configured.
           NOTARIZE=false
-          if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then NOTARIZE=true; else export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
+            NOTARIZE=true
+          else
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
           pnpm typecheck
           pnpm exec electron-vite build
           pnpm exec electron-builder --mac --publish always --config.mac.notarize=$NOTARIZE
@@ -57,7 +65,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        shell: bash
         run: |
+          if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
           pnpm typecheck
           pnpm exec electron-vite build
           pnpm exec electron-builder --win --publish always
