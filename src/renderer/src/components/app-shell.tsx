@@ -6,16 +6,20 @@ import {
   Loader2,
   Lock,
   MessageSquare,
+  MessageSquarePlus,
+  Plus,
   RefreshCw,
   Search,
   Settings,
-  ShieldCheck
+  ShieldCheck,
+  Trash2
 } from 'lucide-react'
 import type { AccountLabel, AccountRow } from '@shared/ipc'
 import { CommandPalette } from '@/components/command-palette'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useActiveChatId, useChats, useDeleteChat, useNewChat } from '@/hooks/use-chats'
 import {
   progressLabel,
   queryKeys,
@@ -88,7 +92,7 @@ function NavItem({
   return (
     <Link
       to={to}
-      search={to === '/' ? {} : undefined}
+      search={to === '/' || to === '/chat' ? {} : undefined}
       data-active={active}
       className="flex h-7 items-center gap-2 rounded-md px-2 text-[13px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground"
     >
@@ -187,6 +191,94 @@ function AccountsGroup(): React.JSX.Element | null {
   )
 }
 
+function ChatItem({
+  title,
+  active,
+  onOpen,
+  onDelete
+}: {
+  title: string
+  active: boolean
+  onOpen: () => void
+  onDelete: () => void
+}): React.JSX.Element {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      data-active={active}
+      title={title}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onOpen()
+        }
+      }}
+      className="group flex h-7 w-full cursor-default items-center gap-2 rounded-md px-2 text-left text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground"
+    >
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      <button
+        type="button"
+        aria-label="Delete chat"
+        onClick={(event) => {
+          event.stopPropagation()
+          onDelete()
+        }}
+        className="shrink-0 rounded-sm text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100"
+      >
+        <Trash2 className="size-3.5" />
+      </button>
+    </div>
+  )
+}
+
+function ChatsGroup(): React.JSX.Element {
+  const chats = useChats()
+  const activeId = useActiveChatId()
+  const navigate = useNavigate()
+  const newChat = useNewChat()
+  const remove = useDeleteChat()
+  const rows = chats.data ?? []
+
+  return (
+    <div className="mt-5 px-2">
+      <div className="mb-1 flex h-6 items-center justify-between pl-2">
+        <span className="eyebrow">Chats</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={newChat}
+              aria-label="New chat"
+            >
+              <Plus />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">New chat</TooltipContent>
+        </Tooltip>
+      </div>
+      {rows.length === 0 ? (
+        <p className="px-2 py-1 text-[11px] text-muted-foreground/70">No chats yet.</p>
+      ) : (
+        <div className="space-y-px">
+          {rows.map((chat) => (
+            <ChatItem
+              key={chat.id}
+              title={chat.title}
+              active={chat.id === activeId}
+              onOpen={() => void navigate({ to: '/chat', search: { id: chat.id } })}
+              onDelete={() => remove.mutate(chat.id)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function SyncStatus(): React.JSX.Element {
   const status = useBunqStatus()
   const progress = useSyncProgress()
@@ -264,6 +356,26 @@ function HeaderSync(): React.JSX.Element {
   )
 }
 
+function HeaderNewChat(): React.JSX.Element {
+  const newChat = useNewChat()
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className="text-muted-foreground hover:text-foreground"
+          onClick={newChat}
+          aria-label="New chat"
+        >
+          <MessageSquarePlus className="size-[15px]" strokeWidth={1.75} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">New chat</TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function AppShell(): React.JSX.Element {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { account, scope } = useOverviewScope()
@@ -272,6 +384,8 @@ export function AppShell(): React.JSX.Element {
     queryFn: () => window.openbunq.accounts.list(),
     enabled: pathname === '/'
   })
+  const chats = useChats(pathname === '/chat')
+  const activeChatId = useActiveChatId()
   const [commandOpen, setCommandOpen] = useState(false)
 
   const selected = account ? accounts.data?.find((a) => a.id === account) : undefined
@@ -284,7 +398,9 @@ export function AppShell(): React.JSX.Element {
             ? 'Personal'
             : 'Business'
           : null
-      : null
+      : pathname === '/chat'
+        ? (chats.data?.find((c) => c.id === activeChatId)?.title ?? null)
+        : null
   const title = titles[pathname] ?? 'open-bunq'
 
   return (
@@ -304,6 +420,7 @@ export function AppShell(): React.JSX.Element {
             ))}
           </nav>
           <AccountsGroup />
+          <ChatsGroup />
         </div>
         <div className="shrink-0 space-y-2 border-t border-sidebar-border px-2 py-3">
           <SyncStatus />
@@ -330,6 +447,7 @@ export function AppShell(): React.JSX.Element {
           </h1>
           <div className="no-drag ml-auto flex items-center gap-1">
             {pathname === '/' ? <HeaderSync /> : null}
+            {pathname === '/chat' ? <HeaderNewChat /> : null}
             <Button
               variant="ghost"
               size="sm"

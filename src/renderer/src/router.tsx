@@ -2,7 +2,8 @@ import {
   createHashHistory,
   createRootRoute,
   createRoute,
-  createRouter
+  createRouter,
+  redirect
 } from '@tanstack/react-router'
 import { AppShell } from './components/app-shell'
 import { OverviewPage } from './routes/overview'
@@ -30,6 +31,13 @@ const chatRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { id?: string } => ({
     id: typeof search.id === 'string' ? search.id : undefined
   }),
+  // Every thread is addressed by id, so the sidebar can highlight the open one.
+  // Landing on /chat without one starts a fresh thread.
+  beforeLoad: ({ search }) => {
+    if (!search.id) {
+      throw redirect({ to: '/chat', search: { id: crypto.randomUUID() }, replace: true })
+    }
+  },
   component: ChatPage
 })
 const privacyRoute = createRoute({

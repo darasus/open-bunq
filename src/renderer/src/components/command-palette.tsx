@@ -19,6 +19,7 @@ import {
   CommandList,
   CommandSeparator
 } from '@/components/ui/command'
+import { useChats, useNewChat } from '@/hooks/use-chats'
 import { queryKeys, useSyncNow } from '@/hooks/use-sync'
 
 const pages = [
@@ -42,11 +43,8 @@ export function CommandPalette({
     queryFn: () => window.openbunq.accounts.list(),
     enabled: open
   })
-  const chats = useQuery({
-    queryKey: ['chats'],
-    queryFn: () => window.openbunq.chats.list(),
-    enabled: open
-  })
+  const chats = useChats(open)
+  const newChat = useNewChat()
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -98,7 +96,13 @@ export function CommandPalette({
             <RefreshCw />
             Sync now
           </CommandItem>
-          <CommandItem value="New chat" onSelect={() => go('/chat', { id: crypto.randomUUID() })}>
+          <CommandItem
+            value="New chat"
+            onSelect={() => {
+              onOpenChange(false)
+              newChat()
+            }}
+          >
             <MessageSquarePlus />
             New chat
           </CommandItem>
