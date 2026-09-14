@@ -4,7 +4,6 @@ import {
   LayoutDashboard,
   Loader2,
   Lock,
-  MessageSquarePlus,
   Plus,
   RefreshCw,
   Settings,
@@ -348,26 +347,6 @@ function HeaderSync(): React.JSX.Element {
   )
 }
 
-function HeaderNewChat(): React.JSX.Element {
-  const newChat = useNewChat()
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="text-muted-foreground hover:text-foreground"
-          onClick={newChat}
-          aria-label="New chat"
-        >
-          <MessageSquarePlus className="size-[15px]" strokeWidth={1.75} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">New chat</TooltipContent>
-    </Tooltip>
-  )
-}
-
 export function AppShell(): React.JSX.Element {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { account, scope } = useOverviewScope()
@@ -438,7 +417,6 @@ export function AppShell(): React.JSX.Element {
           </h1>
           <div className="no-drag ml-auto flex items-center gap-1">
             {pathname === '/' ? <HeaderSync /> : null}
-            {pathname === '/chat' ? <HeaderNewChat /> : null}
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
