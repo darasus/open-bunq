@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, Loader2, RefreshCw, Search, X } from 'lucide-react'
+import { ArrowLeftRight, Search, Unplug, X } from 'lucide-react'
 import type { AccountLabel, AccountRow, AnalysisScope } from '@shared/ipc'
 import { AccountLabelToggle, LABELS } from '@/components/account-label'
 import { CategoryBadge } from '@/components/category-badge'
@@ -12,11 +12,32 @@ import { RecurringCard } from '@/components/recurring-card'
 import { CATEGORIES, categoryLabel } from '@shared/categories'
 import { Sparkline } from '@/components/charts/sparkline'
 import { MonthCompare } from '@/components/month-compare'
-import { PageHeader } from '@/components/page-header'
 import { TopCounterparties } from '@/components/top-counterparties'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle
+} from '@/components/ui/empty'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput
+} from '@/components/ui/input-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
   TableBody,
@@ -25,6 +46,7 @@ import {
   TableHeader,
   TableRow
 } from '@/components/ui/table'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import {
   monthKey,
   monthLabel,
@@ -35,13 +57,7 @@ import {
   useRecurring,
   useTopCounterparties
 } from '@/hooks/use-analysis'
-import {
-  progressLabel,
-  queryKeys,
-  useBunqStatus,
-  useSyncNow,
-  useSyncProgress
-} from '@/hooks/use-sync'
+import { queryKeys, useBunqStatus, useSyncNow, useSyncProgress } from '@/hooks/use-sync'
 import { formatDate, formatIban, formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -135,29 +151,33 @@ export function OverviewPage(): React.JSX.Element {
     placeholderData: (previous) => previous
   })
 
-  const syncLabel = progressLabel(progress)
   const syncing =
     status.data?.syncing ||
     sync.isPending ||
     (progress !== null && !['done', 'error'].includes(progress.phase))
 
-  if (status.data && !status.data.connected) {
+  if (status.isLoading || !status.data) {
+    return <OverviewSkeleton />
+  }
+
+  if (!status.data.connected) {
     return (
-      <>
-        <PageHeader
-          title="Overview"
-          description="Balances, transactions and analysis across all your bunq accounts."
-        />
-        <div className="glass animate-fade-up rounded-xl border-dashed p-12 text-center">
-          <div className="eyebrow mb-3">Not connected</div>
-          <p className="mx-auto max-w-md text-sm text-muted-foreground">
+      <Empty className="glass animate-fade-up border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Unplug />
+          </EmptyMedia>
+          <EmptyTitle>Not connected</EmptyTitle>
+          <EmptyDescription>
             Connect your bunq account to start syncing. Everything stays on this computer.
-          </p>
-          <Button asChild size="sm" className="mt-5">
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button asChild size="sm">
             <Link to="/settings">Connect bunq</Link>
           </Button>
-        </div>
-      </>
+        </EmptyContent>
+      </Empty>
     )
   }
 
@@ -187,37 +207,21 @@ export function OverviewPage(): React.JSX.Element {
 
   return (
     <>
-      <PageHeader
-        title="Overview"
-        description="Balances, transactions and analysis across all your bunq accounts."
-      >
-        <div className="flex items-center gap-3">
-          {syncLabel ? <span className="text-xs text-muted-foreground">{syncLabel}</span> : null}
-          <Button size="sm" variant="outline" onClick={() => sync.mutate()} disabled={syncing}>
-            {syncing ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3.5" />
-            )}
-            Sync now
-          </Button>
-        </div>
-      </PageHeader>
-
       {hasBoth ? (
-        <div className="segment mb-4">
-          {(['all', 'personal', 'business'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => selectScope(s)}
-              data-active={scope === s}
-              className="segment-item px-3 text-sm"
-            >
-              {s === 'all' ? 'All' : LABELS[s].text}
-            </button>
-          ))}
-        </div>
+        <ToggleGroup
+          type="single"
+          value={scope}
+          onValueChange={(value) => {
+            if (value === 'all' || value === 'personal' || value === 'business') selectScope(value)
+          }}
+          variant="outline"
+          size="sm"
+          className="mb-4"
+        >
+          <ToggleGroupItem value="all">All</ToggleGroupItem>
+          <ToggleGroupItem value="personal">{LABELS.personal.text}</ToggleGroupItem>
+          <ToggleGroupItem value="business">{LABELS.business.text}</ToggleGroupItem>
+        </ToggleGroup>
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -312,70 +316,83 @@ export function OverviewPage(): React.JSX.Element {
               ) : null}
             </h2>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
+          <div className="flex flex-wrap items-center gap-2">
+            <InputGroup className="h-8 w-64">
+              <InputGroupAddon>
+                <Search className="size-3.5" />
+              </InputGroupAddon>
+              <InputGroupInput
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value)
                   resetPaging()
                 }}
                 placeholder="Search counterparty or description"
-                className="h-8 w-64 pl-7 pr-7 text-xs"
+                className="text-xs"
               />
               {search ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch('')
-                    resetPaging()
-                  }}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-                  aria-label="Clear search"
-                >
-                  <X className="size-3.5" />
-                </button>
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSearch('')
+                      resetPaging()
+                    }}
+                  >
+                    <X />
+                  </InputGroupButton>
+                </InputGroupAddon>
               ) : null}
-            </div>
-            <select
-              value={category ?? ''}
-              onChange={(e) => {
-                setCategory(e.target.value || undefined)
+            </InputGroup>
+            <Select
+              value={category ?? 'all'}
+              onValueChange={(value) => {
+                setCategory(value === 'all' ? undefined : value)
                 resetPaging()
               }}
-              className="h-8 rounded-md border border-input bg-input/20 px-2 text-xs text-foreground outline-none focus-visible:border-ring"
-              aria-label="Filter by category"
             >
-              <option value="">All categories</option>
-              {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <div className="segment">
+              <SelectTrigger size="sm" className="w-40" aria-label="Filter by category">
+                <SelectValue placeholder="All categories" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                {CATEGORIES.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <ToggleGroup
+              type="single"
+              value={period}
+              onValueChange={(value) => {
+                if (
+                  value === 'month' ||
+                  value === 'lastMonth' ||
+                  value === '90d' ||
+                  value === 'all'
+                ) {
+                  setPeriod(value)
+                  resetPaging()
+                }
+              }}
+              variant="outline"
+              size="sm"
+            >
               {PERIODS.map((p) => (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() => {
-                    setPeriod(p.key)
-                    resetPaging()
-                  }}
-                  data-active={period === p.key}
-                  className="segment-item"
-                >
+                <ToggleGroupItem key={p.key} value={p.key}>
                   {p.label}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
             <span className="num text-xs text-muted-foreground">
               {transactions.data ? `${transactions.data.total.toLocaleString('nl-NL')} total` : ''}
             </span>
           </div>
         </div>
-        <div className="glass overflow-hidden rounded-xl">
+        <Card className="gap-0 overflow-hidden py-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -390,8 +407,19 @@ export function OverviewPage(): React.JSX.Element {
             <TableBody>
               {transactions.data?.rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                    {syncing ? 'Syncing…' : 'No transactions match.'}
+                  <TableCell colSpan={6} className="py-10">
+                    <Empty className="p-0 md:p-4">
+                      <EmptyHeader>
+                        <EmptyTitle className="text-sm">
+                          {syncing ? 'Syncing transactions' : 'No transactions match'}
+                        </EmptyTitle>
+                        <EmptyDescription>
+                          {syncing
+                            ? 'New payments will appear here as they land.'
+                            : 'Try another search, category, or period.'}
+                        </EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
                   </TableCell>
                 </TableRow>
               ) : null}
@@ -404,13 +432,14 @@ export function OverviewPage(): React.JSX.Element {
                     <span className="flex items-center gap-1.5">
                       {t.counterpartyName || '—'}
                       {t.internal ? (
-                        <span
-                          className="inline-flex items-center gap-0.5 rounded bg-muted/60 px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground"
+                        <Badge
+                          variant="secondary"
+                          className="gap-0.5 rounded-md px-1.5 text-[10px] font-normal"
                           title="Transfer between your own accounts. Not counted as income or spending."
                         >
                           <ArrowLeftRight className="size-3" />
                           transfer
-                        </span>
+                        </Badge>
                       ) : null}
                     </span>
                   </TableCell>
@@ -438,7 +467,7 @@ export function OverviewPage(): React.JSX.Element {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </Card>
         {transactions.data && transactions.data.total > PAGE ? (
           <div className="mt-3 flex items-center justify-end gap-2">
             <Button
@@ -492,9 +521,12 @@ function AccountCard({
           <span className="truncate text-[13px]">{account.name}</span>
           <span className="flex shrink-0 items-center gap-1">
             <AccountLabelToggle account={account} />
-            <span className="rounded-md bg-muted/60 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <Badge
+              variant="outline"
+              className="rounded-md px-1.5 text-[10px] uppercase tracking-wide"
+            >
               {account.type}
-            </span>
+            </Badge>
           </span>
         </CardDescription>
         <CardTitle className="num text-[22px] font-semibold">
@@ -513,5 +545,47 @@ function AccountCard({
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+function OverviewSkeleton(): React.JSX.Element {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Card key={i} className="h-40">
+            <CardHeader>
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-7 w-36" />
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-10 w-full" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <CardHeader>
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-5 w-48" />
+          </CardHeader>
+          <CardContent>
+            <Skeleton className="h-40 w-full" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-5 w-32" />
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {Array.from({ length: 5 }, (_, i) => (
+              <Skeleton key={i} className="h-6 w-full" />
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
   )
 }

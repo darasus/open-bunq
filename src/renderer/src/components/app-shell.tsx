@@ -1,8 +1,34 @@
-import { Link, Outlet } from '@tanstack/react-router'
-import { LayoutDashboard, MessageSquare, Settings, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
+import { Link, Outlet, useRouterState } from '@tanstack/react-router'
+import {
+  LayoutDashboard,
+  Loader2,
+  MessageSquare,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck
+} from 'lucide-react'
+import { CommandPalette } from '@/components/command-palette'
+import { LocalOnlyBadge } from '@/components/local-only-badge'
+import { SyncIndicator } from '@/components/sync-indicator'
+import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider
+} from '@/components/ui/sidebar'
+import { progressLabel, useBunqStatus, useSyncNow, useSyncProgress } from '@/hooks/use-sync'
 import { cn } from '@/lib/utils'
-import { LocalOnlyBadge } from './local-only-badge'
-import { SyncIndicator } from './sync-indicator'
 
 const nav = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
@@ -10,6 +36,15 @@ const nav = [
   { to: '/privacy', label: 'Privacy', icon: ShieldCheck },
   { to: '/settings', label: 'Settings', icon: Settings }
 ] as const
+
+const titles: Record<string, string> = {
+  '/': 'Overview',
+  '/chat': 'Chat',
+  '/privacy': 'Privacy',
+  '/settings': 'Settings'
+}
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 function Logo(): React.JSX.Element {
   return (
@@ -27,44 +62,109 @@ function Logo(): React.JSX.Element {
   )
 }
 
-export function AppShell(): React.JSX.Element {
+function HeaderSync(): React.JSX.Element {
+  const status = useBunqStatus()
+  const progress = useSyncProgress()
+  const sync = useSyncNow()
+  const syncLabel = progressLabel(progress)
+  const syncing =
+    status.data?.syncing ||
+    sync.isPending ||
+    (progress !== null && !['done', 'error'].includes(progress.phase))
+
   return (
-    <div className="flex h-full">
-      <div className="app-backdrop" aria-hidden />
-      <aside className="flex w-52 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div className="drag-region flex h-14 items-center pl-[76px] pr-4">
-          <Logo />
-        </div>
-        <nav className="flex flex-1 flex-col gap-0.5 px-2 pt-2">
-          {nav.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              className={cn(
-                'group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-muted-foreground transition-colors',
-                'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-              )}
-              activeProps={{
-                className: 'bg-sidebar-accent text-foreground font-medium is-active'
-              }}
-              activeOptions={{ exact: to === '/' }}
-            >
-              <Icon className="size-4 text-muted-foreground transition-colors group-hover:text-foreground group-[.is-active]:text-foreground" />
-              {label}
-            </Link>
-          ))}
-        </nav>
+    <div className="flex items-center gap-2">
+      {syncLabel ? (
+        <span className="max-w-56 truncate text-xs text-muted-foreground">{syncLabel}</span>
+      ) : null}
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => sync.mutate()}
+        disabled={syncing || !status.data?.connected}
+      >
+        {syncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-3.5" />}
+        Sync
+      </Button>
+    </div>
+  )
+}
+
+function AppSidebar({ pathname }: { pathname: string }): React.JSX.Element {
+  return (
+    <Sidebar collapsible="none" className="w-52 border-r border-sidebar-border">
+      <SidebarHeader className="drag-region h-14 justify-center p-0 pr-3 pl-[76px]">
+        <Logo />
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup className="pt-1">
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {nav.map(({ to, label, icon: Icon }) => {
+                const active = to === '/' ? pathname === '/' : pathname === to
+                return (
+                  <SidebarMenuItem key={to}>
+                    <SidebarMenuButton asChild isActive={active} tooltip={label}>
+                      <Link to={to}>
+                        <Icon />
+                        <span>{label}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter className="gap-2 p-3">
         <SyncIndicator />
-        <div className="p-3">
-          <LocalOnlyBadge />
-        </div>
-      </aside>
-      <main className="flex min-w-0 flex-1 flex-col">
-        <div className="drag-region h-14 shrink-0" />
-        <div className="flex-1 overflow-y-auto px-8 pb-10">
+        <LocalOnlyBadge />
+      </SidebarFooter>
+    </Sidebar>
+  )
+}
+
+export function AppShell(): React.JSX.Element {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const [commandOpen, setCommandOpen] = useState(false)
+  const title = titles[pathname] ?? 'open-bunq'
+  const isChat = pathname === '/chat'
+
+  return (
+    <SidebarProvider
+      className="h-full min-h-0"
+      style={{ '--sidebar-width': '13rem' } as React.CSSProperties}
+    >
+      <div className="app-backdrop" aria-hidden />
+      <AppSidebar pathname={pathname} />
+      <SidebarInset className="min-h-0 overflow-hidden">
+        <header className="drag-region flex h-14 shrink-0 items-center gap-3 border-b border-border/60 px-4">
+          <h1 className="text-sm font-medium tracking-tight">{title}</h1>
+          <div className="no-drag ml-auto flex items-center gap-2">
+            {pathname === '/' ? <HeaderSync /> : null}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2 text-muted-foreground"
+              onClick={() => setCommandOpen(true)}
+            >
+              <Search className="size-3.5" />
+              Search
+              <Kbd>{isMac ? '⌘K' : 'Ctrl K'}</Kbd>
+            </Button>
+          </div>
+        </header>
+        <div
+          className={cn(
+            'flex min-h-0 flex-1 flex-col',
+            isChat ? 'overflow-hidden' : 'overflow-y-auto px-6 pt-5 pb-8'
+          )}
+        >
           <Outlet />
         </div>
-      </main>
-    </div>
+      </SidebarInset>
+      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+    </SidebarProvider>
   )
 }

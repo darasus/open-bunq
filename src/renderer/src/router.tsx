@@ -20,6 +20,9 @@ const overviewRoute = createRoute({
 const chatRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/chat',
+  validateSearch: (search: Record<string, unknown>): { id?: string } => ({
+    id: typeof search.id === 'string' ? search.id : undefined
+  }),
   component: ChatPage
 })
 const privacyRoute = createRoute({

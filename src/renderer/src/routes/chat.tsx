@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useChat } from '@ai-sdk/react'
 import type { UIMessage } from 'ai'
-import { MessageSquarePlus, ShieldCheck, Trash2 } from 'lucide-react'
+import { KeyRound, MessageSquarePlus, ShieldCheck, Trash2 } from 'lucide-react'
 import {
   Conversation,
   ConversationContent,
@@ -21,10 +21,27 @@ import {
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning'
 import { Suggestion } from '@/components/ai-elements/suggestion'
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from '@/components/ai-elements/tool'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle
+} from '@/components/ui/empty'
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle
+} from '@/components/ui/item'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { IpcChatTransport } from '@/lib/ipc-chat-transport'
 import { errorMessage, formatDateTime } from '@/lib/format'
-import { cn } from '@/lib/utils'
 
 const SUGGESTIONS = [
   'How much did I spend this month compared to last month?',
@@ -48,18 +65,22 @@ function titleFrom(messages: UIMessage[]): string {
 export function ChatPage(): React.JSX.Element {
   const ai = useQuery({ queryKey: ['ai-status'], queryFn: () => window.openbunq.ai.getStatus() })
   const chats = useQuery({ queryKey: chatsKey, queryFn: () => window.openbunq.chats.list() })
-  const [activeId, setActiveId] = useState<string>(() => crypto.randomUUID())
-  const [initial, setInitial] = useState<UIMessage[]>([])
+  const { id: searchId } = useSearch({ from: '/chat' })
+  const navigate = useNavigate()
+  const [untitledId] = useState(() => crypto.randomUUID())
   const queryClient = useQueryClient()
+  const activeId = searchId && searchId !== 'new' ? searchId : untitledId
+  const saved = useQuery({
+    queryKey: ['chat', activeId],
+    queryFn: () => window.openbunq.chats.get(activeId),
+    enabled: Boolean(searchId && searchId !== 'new')
+  })
 
-  const open = async (id: string): Promise<void> => {
-    const row = await window.openbunq.chats.get(id)
-    setInitial((row?.messages as UIMessage[]) ?? [])
-    setActiveId(id)
+  const open = (id: string): void => {
+    void navigate({ to: '/chat', search: { id }, replace: true })
   }
   const startNew = (): void => {
-    setInitial([])
-    setActiveId(crypto.randomUUID())
+    void navigate({ to: '/chat', search: { id: crypto.randomUUID() }, replace: true })
   }
   const remove = useMutation({
     mutationFn: (id: string) => window.openbunq.chats.delete(id),
@@ -69,42 +90,57 @@ export function ChatPage(): React.JSX.Element {
     }
   })
 
+  const initial = (saved.data?.messages as UIMessage[] | undefined) ?? []
+  const threadReady = !searchId || searchId === 'new' || saved.isFetched
   const blocked = ai.data && (!ai.data.hasKey || ai.data.localOnly)
 
   return (
-    <div className="flex h-full gap-6">
+    <div className="flex h-full min-h-0 gap-4 px-4 pt-3 pb-4">
       <aside className="flex w-56 shrink-0 flex-col">
         <Button size="sm" variant="outline" onClick={startNew} className="justify-start">
           <MessageSquarePlus className="size-4" />
           New chat
         </Button>
-        <ul className="mt-3 flex-1 space-y-0.5 overflow-y-auto">
-          {chats.data?.map((c) => (
-            <li key={c.id} className="group flex items-center">
-              <button
-                type="button"
-                onClick={() => void open(c.id)}
-                className={cn(
-                  'min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent',
-                  c.id === activeId && 'bg-accent font-medium text-foreground'
-                )}
+        <ScrollArea className="mt-3 flex-1">
+          <ItemGroup className="gap-0.5 pr-2">
+            {chats.data?.map((c) => (
+              <Item
+                key={c.id}
+                size="sm"
+                variant={c.id === activeId ? 'muted' : 'default'}
+                className="cursor-pointer px-2.5 py-1.5"
+                role="button"
+                tabIndex={0}
+                onClick={() => open(c.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') open(c.id)
+                }}
               >
-                <div className="truncate">{c.title}</div>
-                <div className="text-[10px] text-muted-foreground">
-                  {formatDateTime(c.updatedAt)}
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => remove.mutate(c.id)}
-                className="rounded p-1 text-muted-foreground opacity-0 hover:text-destructive group-hover:opacity-100"
-                aria-label="Delete chat"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
+                <ItemContent className="gap-0.5">
+                  <ItemTitle className="truncate font-normal">{c.title}</ItemTitle>
+                  <ItemDescription className="text-[10px]">
+                    {formatDateTime(c.updatedAt)}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-muted-foreground hover:text-destructive"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      remove.mutate(c.id)
+                    }}
+                    aria-label="Delete chat"
+                  >
+                    <Trash2 />
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+          </ItemGroup>
+        </ScrollArea>
         <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-3 shrink-0 text-positive" />
           Chats are stored only on this computer. Each tool call shows exactly what was sent to the
@@ -114,19 +150,29 @@ export function ChatPage(): React.JSX.Element {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {blocked ? (
-          <div className="glass m-auto max-w-md rounded-xl border-dashed p-8 text-center text-sm text-muted-foreground">
-            {ai.data?.localOnly
-              ? 'Local-only mode is on. The chat does not send anything to an AI provider while it is enabled.'
-              : 'Add your Anthropic API key in Settings to use the chat. The key is stored in your OS keychain and only used to talk to Anthropic directly.'}
-            <div className="mt-4">
+          <Empty className="m-auto max-w-md border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <KeyRound />
+              </EmptyMedia>
+              <EmptyTitle>
+                {ai.data?.localOnly ? 'Local-only mode is on' : 'Add an API key'}
+              </EmptyTitle>
+              <EmptyDescription>
+                {ai.data?.localOnly
+                  ? 'The chat does not send anything to an AI provider while local-only mode is enabled.'
+                  : 'Add your Anthropic API key in Settings. The key is stored in your OS keychain and only used to talk to Anthropic directly.'}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
               <Button asChild size="sm">
                 <Link to="/settings">Open Settings</Link>
               </Button>
-            </div>
-          </div>
-        ) : (
+            </EmptyContent>
+          </Empty>
+        ) : threadReady ? (
           <ChatThread key={activeId} chatId={activeId} initialMessages={initial} />
-        )}
+        ) : null}
       </div>
     </div>
   )
@@ -147,7 +193,6 @@ function ChatThread({
     transport
   })
 
-  // Persist after every settled turn (and the optimistic user message) so a crash loses nothing.
   const lastSaved = useRef<string>('')
   useEffect(() => {
     if (messages.length === 0 || status === 'streaming' || status === 'submitted') return
@@ -229,9 +274,9 @@ function ChatThread({
             </Message>
           ))}
           {error ? (
-            <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {errorMessage(error)}
-            </p>
+            <Alert variant="destructive">
+              <AlertDescription>{errorMessage(error)}</AlertDescription>
+            </Alert>
           ) : null}
         </ConversationContent>
         <ConversationScrollButton />
