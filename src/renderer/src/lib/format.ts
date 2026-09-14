@@ -9,6 +9,15 @@ export function formatMoney(cents: number, currency = 'EUR'): string {
   return formatter.format(cents / 100)
 }
 
+/** Axis-tick money: "9k", "1.5k", "-509". One decimal only below 10k, never a trailing ".0". */
+export function formatCompact(cents: number): string {
+  const euros = cents / 100
+  if (Math.abs(euros) < 1000) return String(Math.round(euros))
+  const k = euros / 1000
+  const text = Math.abs(k) >= 10 ? k.toFixed(0) : k.toFixed(1).replace(/\.0$/, '')
+  return `${text}k`
+}
+
 const dateFormatter = new Intl.DateTimeFormat('nl-NL', {
   day: '2-digit',
   month: 'short',

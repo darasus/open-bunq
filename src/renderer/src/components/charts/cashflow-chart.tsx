@@ -1,66 +1,115 @@
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MonthSummary } from '@shared/ipc'
-import {
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig
-} from '@/components/ui/chart'
-import { formatMoney } from '@/lib/format'
+import { formatCompact, formatMoney } from '@/lib/format'
 import { monthLabel } from '@/hooks/use-analysis'
 
-const config = {
-  incomeCents: { label: 'Income', color: 'var(--viz-income)' },
-  spendingCents: { label: 'Spending', color: 'var(--viz-spending)' }
-} satisfies ChartConfig
-
-function compact(cents: number): string {
-  const euros = cents / 100
-  if (Math.abs(euros) >= 1000) return `${Math.round(euros / 1000)}k`
-  return String(Math.round(euros))
-}
-
-/** Grouped bars, one pair per month. Two series, so a legend is always shown. */
+/** Grouped bars, one pair per month. Quiet grid, no chart legend: the caller labels the series. */
 export function CashflowChart({
   months,
-  currency
+  currency,
+  height = 168
 }: {
   months: MonthSummary[]
   currency: string
+  height?: number
 }): React.JSX.Element {
   const data = months.map((m) => ({ ...m, label: monthLabel(m.month) }))
   return (
-    <ChartContainer config={config} className="h-48 w-full">
-      <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} barGap={2}>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="oklch(1 0 0 / 7%)" />
-        <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} fontSize={11} />
-        <YAxis tickLine={false} axisLine={false} width={36} fontSize={11} tickFormatter={compact} />
-        <ChartTooltip
-          cursor={{ fill: 'oklch(1 0 0 / 3%)' }}
-          content={
-            <ChartTooltipContent
-              formatter={(value, name) => (
-                <div className="flex w-full items-center justify-between gap-4">
-                  <span className="text-muted-foreground">
-                    {config[name as keyof typeof config].label}
-                  </span>
-                  <span className="num font-medium">{formatMoney(Number(value), currency)}</span>
-                </div>
-              )}
-            />
-          }
+    <div style={{ height }} className="w-full">
+      <BarChart
+        width={600}
+        height={height}
+        data={data}
+        margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
+        barGap={3}
+        barCategoryGap="30%"
+        style={{ width: '100%' }}
+        responsive
+      >
+        <CartesianGrid vertical={false} strokeDasharray="2 4" stroke="oklch(1 0 0 / 6%)" />
+        <XAxis
+          dataKey="label"
+          tickLine={false}
+          axisLine={false}
+          tickMargin={8}
+          fontSize={11}
+          stroke="var(--muted-foreground)"
         />
-        <ChartLegend content={<ChartLegendContent />} />
-        <Bar dataKey="incomeCents" fill="var(--viz-income)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <YAxis
+          orientation="right"
+          tickLine={false}
+          axisLine={false}
+          width={40}
+          tickCount={4}
+          fontSize={11}
+          tickFormatter={formatCompact}
+          stroke="var(--muted-foreground)"
+        />
+        <Tooltip
+          cursor={{ fill: 'oklch(1 0 0 / 3%)' }}
+          isAnimationActive={false}
+          content={({ active, payload, label }) => {
+            const p = payload?.[0]?.payload as MonthSummary | undefined
+            if (!active || !p) return null
+            return (
+              <div className="glass min-w-40 rounded-md px-2.5 py-1.5 text-xs shadow-lg">
+                <div className="text-muted-foreground">{String(label)}</div>
+                <div className="mt-1 space-y-0.5">
+                  <Row
+                    color="var(--viz-income)"
+                    label="Income"
+                    value={formatMoney(p.incomeCents, currency)}
+                  />
+                  <Row
+                    color="var(--viz-spending)"
+                    label="Spending"
+                    value={formatMoney(p.spendingCents, currency)}
+                  />
+                  <Row label="Net" value={formatMoney(p.netCents, currency)} />
+                </div>
+              </div>
+            )
+          }}
+        />
+        <Bar
+          dataKey="incomeCents"
+          fill="var(--viz-income)"
+          radius={[2, 2, 0, 0]}
+          maxBarSize={18}
+          isAnimationActive={false}
+        />
         <Bar
           dataKey="spendingCents"
           fill="var(--viz-spending)"
-          radius={[4, 4, 0, 0]}
-          maxBarSize={28}
+          radius={[2, 2, 0, 0]}
+          maxBarSize={18}
+          isAnimationActive={false}
         />
       </BarChart>
-    </ChartContainer>
+    </div>
+  )
+}
+
+function Row({
+  color,
+  label,
+  value
+}: {
+  color?: string
+  label: string
+  value: string
+}): React.JSX.Element {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+        {color ? (
+          <span className="size-1.5 rounded-full" style={{ background: color }} />
+        ) : (
+          <span className="size-1.5" />
+        )}
+        {label}
+      </span>
+      <span className="num font-medium">{value}</span>
+    </div>
   )
 }

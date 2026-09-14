@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useChat } from '@ai-sdk/react'
 import type { UIMessage } from 'ai'
-import { KeyRound, MessageSquarePlus, ShieldCheck, Trash2 } from 'lucide-react'
+import { KeyRound, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import {
   Conversation,
   ConversationContent,
@@ -31,17 +31,10 @@ import {
   EmptyMedia,
   EmptyTitle
 } from '@/components/ui/empty'
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle
-} from '@/components/ui/item'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { IpcChatTransport } from '@/lib/ipc-chat-transport'
 import { errorMessage, formatDateTime } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 const SUGGESTIONS = [
   'How much did I spend this month compared to last month?',
@@ -95,60 +88,68 @@ export function ChatPage(): React.JSX.Element {
   const blocked = ai.data && (!ai.data.hasKey || ai.data.localOnly)
 
   return (
-    <div className="flex h-full min-h-0 gap-4 px-4 pt-3 pb-4">
-      <aside className="flex w-56 shrink-0 flex-col">
-        <Button size="sm" variant="outline" onClick={startNew} className="justify-start">
-          <MessageSquarePlus className="size-4" />
-          New chat
-        </Button>
-        <ScrollArea className="mt-3 flex-1">
-          <ItemGroup className="gap-0.5 pr-2">
+    <div className="flex h-full min-h-0">
+      <aside className="flex w-60 shrink-0 flex-col border-r border-border/60">
+        <div className="flex h-10 shrink-0 items-center justify-between border-b border-border/60 pr-2 pl-4">
+          <span className="eyebrow">Chats</span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="icon-xs" variant="ghost" onClick={startNew} aria-label="New chat">
+                <Plus />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">New chat</TooltipContent>
+          </Tooltip>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {chats.data?.length === 0 ? (
+            <p className="px-2 py-3 text-xs text-muted-foreground">No chats yet.</p>
+          ) : null}
+          <ul className="space-y-px">
             {chats.data?.map((c) => (
-              <Item
-                key={c.id}
-                size="sm"
-                variant={c.id === activeId ? 'muted' : 'default'}
-                className="cursor-pointer px-2.5 py-1.5"
-                role="button"
-                tabIndex={0}
-                onClick={() => open(c.id)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') open(c.id)
-                }}
-              >
-                <ItemContent className="gap-0.5">
-                  <ItemTitle className="truncate font-normal">{c.title}</ItemTitle>
-                  <ItemDescription className="text-[10px]">
-                    {formatDateTime(c.updatedAt)}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Button
+              <li key={c.id}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  data-active={c.id === activeId}
+                  onClick={() => open(c.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') open(c.id)
+                  }}
+                  className={cn(
+                    'group flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors',
+                    'hover:bg-accent/70 data-[active=true]:bg-accent'
+                  )}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs text-foreground/90">{c.title}</div>
+                    <div className="text-[10.5px] text-muted-foreground/70">
+                      {formatDateTime(c.updatedAt)}
+                    </div>
+                  </div>
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    className="text-muted-foreground hover:text-destructive"
+                    className="text-muted-foreground/0 transition-colors group-hover:text-muted-foreground hover:!text-destructive"
                     onClick={(event) => {
                       event.stopPropagation()
                       remove.mutate(c.id)
                     }}
                     aria-label="Delete chat"
                   >
-                    <Trash2 />
-                  </Button>
-                </ItemActions>
-              </Item>
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              </li>
             ))}
-          </ItemGroup>
-        </ScrollArea>
-        <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground">
+          </ul>
+        </div>
+        <p className="flex items-start gap-1.5 border-t border-border/60 px-4 py-3 text-[11px] leading-snug text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-3 shrink-0 text-positive" />
-          Chats are stored only on this computer. Each tool call shows exactly what was sent to the
-          AI.
+          Chats stay on this computer. Each tool call shows exactly what was sent.
         </p>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col px-6 pb-5">
         {blocked ? (
           <Empty className="m-auto max-w-md border">
             <EmptyHeader>
