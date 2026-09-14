@@ -1,21 +1,19 @@
-import { useState } from 'react'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   LayoutDashboard,
   Loader2,
   Lock,
-  MessageSquare,
+  Plus,
   RefreshCw,
-  Search,
   Settings,
-  ShieldCheck
+  ShieldCheck,
+  Trash2
 } from 'lucide-react'
 import type { AccountLabel, AccountRow } from '@shared/ipc'
-import { CommandPalette } from '@/components/command-palette'
 import { Button } from '@/components/ui/button'
-import { Kbd } from '@/components/ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useActiveChatId, useChats, useDeleteChat, useNewChat } from '@/hooks/use-chats'
 import {
   progressLabel,
   queryKeys,
@@ -28,7 +26,6 @@ import { cn } from '@/lib/utils'
 
 const nav = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
-  { to: '/chat', label: 'Chat', icon: MessageSquare },
   { to: '/privacy', label: 'Privacy', icon: ShieldCheck },
   { to: '/settings', label: 'Settings', icon: Settings }
 ] as const
@@ -39,8 +36,6 @@ const titles: Record<string, string> = {
   '/privacy': 'Privacy',
   '/settings': 'Settings'
 }
-
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** The overview's account scope, read from the URL wherever the shell happens to be. */
 function useOverviewScope(): { account?: number; scope?: AccountLabel } {
@@ -187,6 +182,94 @@ function AccountsGroup(): React.JSX.Element | null {
   )
 }
 
+function ChatItem({
+  title,
+  active,
+  onOpen,
+  onDelete
+}: {
+  title: string
+  active: boolean
+  onOpen: () => void
+  onDelete: () => void
+}): React.JSX.Element {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      data-active={active}
+      title={title}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onOpen()
+        }
+      }}
+      className="group flex h-7 w-full cursor-default items-center gap-2 rounded-md px-2 text-left text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground"
+    >
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      <button
+        type="button"
+        aria-label="Delete chat"
+        onClick={(event) => {
+          event.stopPropagation()
+          onDelete()
+        }}
+        className="shrink-0 rounded-sm text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100"
+      >
+        <Trash2 className="size-3.5" />
+      </button>
+    </div>
+  )
+}
+
+function ChatsGroup(): React.JSX.Element {
+  const chats = useChats()
+  const activeId = useActiveChatId()
+  const navigate = useNavigate()
+  const newChat = useNewChat()
+  const remove = useDeleteChat()
+  const rows = chats.data ?? []
+
+  return (
+    <div className="mt-5 px-2">
+      <div className="mb-1 flex h-6 items-center justify-between pl-2">
+        <span className="eyebrow">Chats</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={newChat}
+              aria-label="New chat"
+            >
+              <Plus />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">New chat</TooltipContent>
+        </Tooltip>
+      </div>
+      {rows.length === 0 ? (
+        <p className="px-2 py-1 text-[11px] text-muted-foreground/70">No chats yet.</p>
+      ) : (
+        <div className="space-y-px">
+          {rows.map((chat) => (
+            <ChatItem
+              key={chat.id}
+              title={chat.title}
+              active={chat.id === activeId}
+              onOpen={() => void navigate({ to: '/chat', search: { id: chat.id } })}
+              onDelete={() => remove.mutate(chat.id)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function SyncStatus(): React.JSX.Element {
   const status = useBunqStatus()
   const progress = useSyncProgress()
@@ -272,7 +355,8 @@ export function AppShell(): React.JSX.Element {
     queryFn: () => window.openbunq.accounts.list(),
     enabled: pathname === '/'
   })
-  const [commandOpen, setCommandOpen] = useState(false)
+  const chats = useChats(pathname === '/chat')
+  const activeChatId = useActiveChatId()
 
   const selected = account ? accounts.data?.find((a) => a.id === account) : undefined
   const crumb =
@@ -284,7 +368,9 @@ export function AppShell(): React.JSX.Element {
             ? 'Personal'
             : 'Business'
           : null
-      : null
+      : pathname === '/chat'
+        ? (chats.data?.find((c) => c.id === activeChatId)?.title ?? null)
+        : null
   const title = titles[pathname] ?? 'open-bunq'
 
   return (
@@ -304,6 +390,7 @@ export function AppShell(): React.JSX.Element {
             ))}
           </nav>
           <AccountsGroup />
+          <ChatsGroup />
         </div>
         <div className="shrink-0 space-y-2 border-t border-sidebar-border px-2 py-3">
           <SyncStatus />
@@ -330,25 +417,12 @@ export function AppShell(): React.JSX.Element {
           </h1>
           <div className="no-drag ml-auto flex items-center gap-1">
             {pathname === '/' ? <HeaderSync /> : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-2 px-2 text-muted-foreground hover:text-foreground"
-              onClick={() => setCommandOpen(true)}
-            >
-              <Search className="size-[15px]" strokeWidth={1.75} />
-              <span className="text-xs">Search</span>
-              <Kbd className="h-4 min-w-4 bg-transparent px-0 text-[10px] text-muted-foreground/70">
-                {isMac ? '⌘K' : 'Ctrl K'}
-              </Kbd>
-            </Button>
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <Outlet />
         </div>
       </main>
-      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
     </div>
   )
 }

@@ -1,0 +1,43 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
+
+export const chatsKey = ['chats'] as const
+
+export function useChats(enabled = true) {
+  return useQuery({
+    queryKey: chatsKey,
+    queryFn: () => window.openbunq.chats.list(),
+    enabled
+  })
+}
+
+/** The chat currently open, read from the URL so the sidebar and the page agree on it. */
+export function useActiveChatId(): string | undefined {
+  return useRouterState({
+    select: (s) => {
+      if (s.location.pathname !== '/chat') return undefined
+      const id = (s.location.search as Record<string, unknown>).id
+      return typeof id === 'string' ? id : undefined
+    }
+  })
+}
+
+export function useNewChat(): () => void {
+  const navigate = useNavigate()
+  return () => {
+    void navigate({ to: '/chat', search: { id: crypto.randomUUID() } })
+  }
+}
+
+export function useDeleteChat() {
+  const queryClient = useQueryClient()
+  const activeId = useActiveChatId()
+  const startNew = useNewChat()
+  return useMutation({
+    mutationFn: (id: string) => window.openbunq.chats.delete(id),
+    onSuccess: (_result, id) => {
+      void queryClient.invalidateQueries({ queryKey: chatsKey })
+      if (id === activeId) startNew()
+    }
+  })
+}
