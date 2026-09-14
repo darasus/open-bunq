@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { SettingsGroup } from '@/components/section'
+import { Segmented } from '@/components/segmented'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { errorMessage } from '@/lib/format'
 
 const key = ['ai-status'] as const
@@ -64,127 +64,111 @@ export function AiSettingsCard(): React.JSX.Element {
   const data = status.data
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>AI chat</CardTitle>
-        <CardDescription>
-          Bring your own Anthropic key. It is stored in the OS keychain and used only to talk to
-          Anthropic directly from this app. There is no open-bunq server in between.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup className="gap-5">
-          <Field orientation="horizontal">
-            <FieldLabel htmlFor="local-only">
-              Local-only mode
-              <FieldDescription>
-                Turns off every AI call. The dashboard keeps working.
-              </FieldDescription>
-            </FieldLabel>
-            <Switch
-              id="local-only"
-              checked={data?.localOnly ?? false}
-              onCheckedChange={(on) => setLocalOnly.mutate(on)}
+    <>
+      <SettingsGroup
+        title="Local-only mode"
+        description="Turns off every AI call. The dashboard keeps working."
+      >
+        <Field orientation="horizontal" className="items-center">
+          <FieldLabel htmlFor="local-only" className="text-sm">
+            {data?.localOnly ? 'On — nothing leaves this computer' : 'Off — AI features enabled'}
+          </FieldLabel>
+          <Switch
+            id="local-only"
+            checked={data?.localOnly ?? false}
+            onCheckedChange={(on) => setLocalOnly.mutate(on)}
+          />
+        </Field>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Anthropic API key"
+        description="Bring your own key. It is stored in the OS keychain and used only to talk to Anthropic directly from this app. Usage is billed to your own account."
+      >
+        {data?.hasKey ? (
+          <div className="flex items-center gap-2">
+            <code className="rounded-md bg-muted px-3 py-1.5 font-mono text-xs">
+              sk-ant-••••••••••••
+            </code>
+            <Button size="sm" variant="outline" onClick={() => clearKey.mutate()}>
+              Remove
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Input
+              id="anthropic-key"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="sk-ant-…"
+              className="select-text font-mono"
             />
-          </Field>
+            <Button size="sm" onClick={() => setKey.mutate()} disabled={draft.trim().length === 0}>
+              Save
+            </Button>
+          </div>
+        )}
+        {error ? <FieldError className="mt-2">{error}</FieldError> : null}
+        <FieldDescription className="mt-2">Get one at console.anthropic.com.</FieldDescription>
+      </SettingsGroup>
 
-          <Field>
-            <FieldLabel htmlFor="anthropic-key">Anthropic API key</FieldLabel>
-            {data?.hasKey ? (
-              <div className="flex items-center gap-2">
-                <code className="rounded-md bg-muted px-3 py-2 text-xs">sk-ant-••••••••••••</code>
-                <Button size="sm" variant="outline" onClick={() => clearKey.mutate()}>
-                  Remove
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Input
-                  id="anthropic-key"
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="sk-ant-…"
-                  className="select-text font-mono"
-                />
-                <Button
-                  size="sm"
-                  onClick={() => setKey.mutate()}
-                  disabled={draft.trim().length === 0}
-                >
-                  Save
-                </Button>
-              </div>
-            )}
-            {error ? <FieldError>{error}</FieldError> : null}
-            <FieldDescription>
-              Get one at console.anthropic.com. Usage is billed to your own account.
-            </FieldDescription>
-          </Field>
+      <SettingsGroup
+        title="Categorisation"
+        description="Sends only counterparty names (never amounts, dates or IBANs) to Claude Haiku 4.5 in batches. Keyword rules run first and your own edits always win."
+      >
+        <Field orientation="horizontal" className="items-center">
+          <FieldLabel htmlFor="auto-categorize" className="text-sm">
+            Categorise with AI after each sync
+          </FieldLabel>
+          <Switch
+            id="auto-categorize"
+            checked={cat.data?.autoCategorize ?? true}
+            onCheckedChange={(on) => setAuto.mutate(on)}
+          />
+        </Field>
+        <div className="mt-4 flex items-center gap-3">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => runAi.mutate()}
+            disabled={runAi.isPending || cat.data?.running || !data?.hasKey || data?.localOnly}
+          >
+            {runAi.isPending || cat.data?.running ? 'Categorising…' : 'Categorise now'}
+          </Button>
+          <span className="num text-xs text-muted-foreground">
+            {cat.data
+              ? `${cat.data.uncategorized.toLocaleString('nl-NL')} of ${cat.data.total.toLocaleString('nl-NL')} counterparties uncategorised`
+              : ''}
+          </span>
+        </div>
+        {runAi.data?.skipped ? (
+          <p className="mt-2 text-xs text-muted-foreground">Skipped: {runAi.data.skipped}.</p>
+        ) : null}
+        {runAi.error ? (
+          <Alert variant="destructive" className="mt-3">
+            <AlertDescription>{errorMessage(runAi.error)}</AlertDescription>
+          </Alert>
+        ) : null}
+      </SettingsGroup>
 
-          <Field>
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="auto-categorize">
-                Categorise with AI after each sync
-                <FieldDescription>
-                  Sends only counterparty names (never amounts, dates or IBANs) to Claude Haiku 4.5
-                  in batches. Keyword rules run first and your own edits always win.
-                </FieldDescription>
-              </FieldLabel>
-              <Switch
-                id="auto-categorize"
-                checked={cat.data?.autoCategorize ?? true}
-                onCheckedChange={(on) => setAuto.mutate(on)}
-              />
-            </Field>
-            <div className="flex items-center gap-3">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => runAi.mutate()}
-                disabled={runAi.isPending || cat.data?.running || !data?.hasKey || data?.localOnly}
-              >
-                {runAi.isPending || cat.data?.running ? 'Categorising…' : 'Categorise now'}
-              </Button>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {cat.data
-                  ? `${cat.data.uncategorized.toLocaleString('nl-NL')} of ${cat.data.total.toLocaleString('nl-NL')} counterparties still uncategorised`
-                  : ''}
-              </span>
-            </div>
-            {runAi.data?.skipped ? (
-              <p className="text-xs text-muted-foreground">Skipped: {runAi.data.skipped}.</p>
-            ) : null}
-            {runAi.error ? (
-              <Alert variant="destructive">
-                <AlertDescription>{errorMessage(runAi.error)}</AlertDescription>
-              </Alert>
-            ) : null}
-          </Field>
-
-          <Field>
-            <FieldLabel>Model</FieldLabel>
-            <ToggleGroup
-              type="single"
-              value={data?.model}
-              onValueChange={(value) => {
-                if (value) setModel.mutate(value)
-              }}
-              variant="outline"
-              size="sm"
-              spacing={2}
-            >
-              {data?.models.map((m) => (
-                <ToggleGroupItem key={m.id} value={m.id} title={m.note}>
-                  {m.name}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </Field>
-        </FieldGroup>
-      </CardContent>
-    </Card>
+      <SettingsGroup title="Model" description="Which Claude model answers in Chat.">
+        {data ? (
+          <Segmented
+            value={data.model}
+            onChange={(model) => setModel.mutate(model)}
+            options={data.models.map((m) => ({ value: m.id, label: m.name }))}
+            aria-label="Model"
+          />
+        ) : null}
+        {data ? (
+          <FieldDescription className="mt-2">
+            {data.models.find((m) => m.id === data.model)?.note}
+          </FieldDescription>
+        ) : null}
+      </SettingsGroup>
+    </>
   )
 }

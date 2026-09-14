@@ -12,9 +12,16 @@ import { SettingsPage } from './routes/settings'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
+/** Account scope lives in the URL so the sidebar and the overview agree on it. */
+export type OverviewSearch = { account?: number; scope?: 'personal' | 'business' }
+
 const overviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
+  validateSearch: (search: Record<string, unknown>): OverviewSearch => ({
+    account: typeof search.account === 'number' ? search.account : undefined,
+    scope: search.scope === 'personal' || search.scope === 'business' ? search.scope : undefined
+  }),
   component: OverviewPage
 })
 const chatRoute = createRoute({

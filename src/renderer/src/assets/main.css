@@ -6,16 +6,16 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
-  open-bunq is dark-only. Neutral near-black surfaces, edges drawn with a 1px light border,
-  one restrained blue accent for interactive and positive states. No glows, no gradients
-  beyond a faint tint on the hero card and the sparkline fill.
+  open-bunq is dark-only. Flat near-black surfaces, edges drawn with 1px hairlines,
+  13px UI type, one restrained blue accent. Rows and dividers instead of card chrome.
+  No glows, no decorative backgrounds.
 */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
 
   --background: oklch(0.145 0.004 260);
   --foreground: oklch(0.95 0.004 260);
-  --card: oklch(0.185 0.005 260);
+  --card: oklch(0.17 0.004 260);
   --card-foreground: oklch(0.95 0.004 260);
   --popover: oklch(0.2 0.005 260);
   --popover-foreground: oklch(0.95 0.004 260);
@@ -24,8 +24,8 @@
   --primary-foreground: oklch(0.17 0.005 260);
   --secondary: oklch(0.25 0.005 260);
   --secondary-foreground: oklch(0.95 0.004 260);
-  --muted: oklch(0.23 0.005 260);
-  --muted-foreground: oklch(0.64 0.008 260);
+  --muted: oklch(0.22 0.005 260);
+  --muted-foreground: oklch(0.62 0.008 260);
   --accent: oklch(1 0 0 / 6%);
   --accent-foreground: oklch(0.95 0.004 260);
   --destructive: oklch(0.7 0.18 22);
@@ -45,7 +45,7 @@
   --chart-4: oklch(0.82 0.13 80);
   --chart-5: oklch(0.72 0.16 20);
 
-  --sidebar: oklch(0.16 0.004 260);
+  --sidebar: oklch(0.155 0.004 260);
   --sidebar-foreground: oklch(0.95 0.004 260);
   --sidebar-primary: oklch(0.93 0.004 260);
   --sidebar-primary-foreground: oklch(0.17 0.005 260);
@@ -63,6 +63,15 @@
 @theme inline {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Denser type scale: 13px body, 12px secondary, 11px labels. */
+  --text-xs: 11.5px;
+  --text-xs--line-height: 1.4;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.45;
+  --text-base: 14px;
+  --text-base--line-height: 1.5;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -103,7 +112,10 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --animate-fade-up: fade-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  --animate-fade-up: fade-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-slide-in-right: slide-in-right 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade-in: fade-in 0.18s ease-out both;
 
   @keyframes fade-up {
     from {
@@ -113,6 +125,24 @@
     to {
       opacity: 1;
       transform: none;
+    }
+  }
+  @keyframes slide-in-right {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
 }
@@ -130,7 +160,7 @@
     height: 100%;
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply bg-background text-sm text-foreground font-sans antialiased;
     user-select: none;
     font-feature-settings: 'cv11', 'ss01';
     text-rendering: optimizeLegibility;
@@ -172,41 +202,13 @@
 }
 
 @layer components {
-  /* One faint tint at the top of the window; the rest is flat. */
-  .app-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background:
-      radial-gradient(70% 40% at 50% -10%, oklch(0.72 0.11 235 / 7%) 0%, transparent 70%),
-      var(--background);
-  }
-
-  /* Card surface: flat fill, 1px light edge, hairline highlight on top. */
+  /* Flat card surface, kept for the few dialogs and forms that still want a box. */
   .glass {
     background: var(--card);
     border: 1px solid var(--border);
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 3%);
-  }
-  .glass-hover {
-    transition: border-color 0.15s ease;
-  }
-  .glass-hover:hover {
-    border-color: oklch(1 0 0 / 16%);
-  }
-  .glass-active {
-    border-color: oklch(0.72 0.11 235 / 60%);
   }
 
-  /* Hero balance surface: the card colour with a barely-there blue wash. */
-  .hero-surface {
-    background: linear-gradient(180deg, oklch(0.72 0.11 235 / 7%), transparent 70%), var(--card);
-    border: 1px solid oklch(1 0 0 / 10%);
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 5%);
-  }
-
-  /* Small uppercase label used for section eyebrows. */
+  /* Small uppercase label used for section eyebrows and column headers. */
   .eyebrow {
     @apply text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground;
   }
@@ -216,23 +218,52 @@
     @apply tabular-nums tracking-[-0.01em];
   }
 
-  /* Static status dot. */
-  .live-dot {
-    @apply inline-block size-1.5 rounded-full bg-blue;
+  /* Big figures: tighter still, with the 'ss02' alternate for a crisper 1. */
+  .display {
+    @apply tabular-nums tracking-[-0.03em];
+    font-feature-settings: 'cv11', 'ss01', 'ss02';
   }
 
-  /* Segmented control. */
-  .segment {
-    @apply inline-flex gap-0.5 rounded-lg border border-border bg-muted/40 p-0.5;
+  /* A row in a list: hairline below, quiet hover, clear selection. */
+  .row {
+    @apply relative flex items-center border-b border-border/60 transition-colors duration-100;
   }
-  .segment-item {
-    @apply rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-colors;
+  .row:hover {
+    background: oklch(1 0 0 / 3%);
   }
-  .segment-item:hover {
+  .row[data-selected='true'] {
+    background: oklch(1 0 0 / 6%);
+  }
+  .row[data-selected='true']::before {
+    content: '';
+    position: absolute;
+    inset-block: 6px;
+    left: 0;
+    width: 2px;
+    border-radius: 999px;
+    background: var(--blue);
+  }
+
+  /* Segmented control, pill style. */
+  .seg {
+    @apply inline-flex items-center gap-px rounded-md bg-muted/60 p-0.5;
+  }
+  .seg-item {
+    @apply h-6 rounded-[5px] px-2 text-xs text-muted-foreground transition-colors;
+  }
+  .seg-item:hover {
     @apply text-foreground;
   }
-  .segment-item[data-active='true'] {
-    @apply bg-accent font-medium text-foreground;
+  .seg-item[data-active='true'] {
+    @apply bg-background/80 text-foreground;
     box-shadow: inset 0 0 0 1px oklch(1 0 0 / 8%);
+  }
+
+  /* Proportional bar behind a ranked row. */
+  .bar-track {
+    @apply h-0.5 w-full overflow-hidden rounded-full bg-muted/80;
+  }
+  .bar-fill {
+    @apply h-full rounded-full transition-[width] duration-500 ease-out;
   }
 }
