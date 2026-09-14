@@ -111,7 +111,9 @@ function ChatThread({
     transport
   })
 
-  const lastSaved = useRef<string>('')
+  // Seeded with what was loaded so merely opening a chat does not re-save it
+  // (which would bump updatedAt and reorder the sidebar).
+  const lastSaved = useRef<string>(JSON.stringify(initialMessages))
   useEffect(() => {
     if (messages.length === 0 || status === 'streaming' || status === 'submitted') return
     const serialized = JSON.stringify(messages)
