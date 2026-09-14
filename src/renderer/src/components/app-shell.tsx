@@ -5,7 +5,6 @@ import {
   LayoutDashboard,
   Loader2,
   Lock,
-  MessageSquare,
   MessageSquarePlus,
   Plus,
   RefreshCw,
@@ -32,7 +31,6 @@ import { cn } from '@/lib/utils'
 
 const nav = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
-  { to: '/chat', label: 'Chat', icon: MessageSquare },
   { to: '/privacy', label: 'Privacy', icon: ShieldCheck },
   { to: '/settings', label: 'Settings', icon: Settings }
 ] as const
@@ -92,7 +90,7 @@ function NavItem({
   return (
     <Link
       to={to}
-      search={to === '/' || to === '/chat' ? {} : undefined}
+      search={to === '/' ? {} : undefined}
       data-active={active}
       className="flex h-7 items-center gap-2 rounded-md px-2 text-[13px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground"
     >
