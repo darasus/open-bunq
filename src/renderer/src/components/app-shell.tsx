@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -8,15 +7,12 @@ import {
   MessageSquarePlus,
   Plus,
   RefreshCw,
-  Search,
   Settings,
   ShieldCheck,
   Trash2
 } from 'lucide-react'
 import type { AccountLabel, AccountRow } from '@shared/ipc'
-import { CommandPalette } from '@/components/command-palette'
 import { Button } from '@/components/ui/button'
-import { Kbd } from '@/components/ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useActiveChatId, useChats, useDeleteChat, useNewChat } from '@/hooks/use-chats'
 import {
@@ -41,8 +37,6 @@ const titles: Record<string, string> = {
   '/privacy': 'Privacy',
   '/settings': 'Settings'
 }
-
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** The overview's account scope, read from the URL wherever the shell happens to be. */
 function useOverviewScope(): { account?: number; scope?: AccountLabel } {
@@ -384,7 +378,6 @@ export function AppShell(): React.JSX.Element {
   })
   const chats = useChats(pathname === '/chat')
   const activeChatId = useActiveChatId()
-  const [commandOpen, setCommandOpen] = useState(false)
 
   const selected = account ? accounts.data?.find((a) => a.id === account) : undefined
   const crumb =
@@ -446,25 +439,12 @@ export function AppShell(): React.JSX.Element {
           <div className="no-drag ml-auto flex items-center gap-1">
             {pathname === '/' ? <HeaderSync /> : null}
             {pathname === '/chat' ? <HeaderNewChat /> : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-2 px-2 text-muted-foreground hover:text-foreground"
-              onClick={() => setCommandOpen(true)}
-            >
-              <Search className="size-[15px]" strokeWidth={1.75} />
-              <span className="text-xs">Search</span>
-              <Kbd className="h-4 min-w-4 bg-transparent px-0 text-[10px] text-muted-foreground/70">
-                {isMac ? '⌘K' : 'Ctrl K'}
-              </Kbd>
-            </Button>
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <Outlet />
         </div>
       </main>
-      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
     </div>
   )
 }
