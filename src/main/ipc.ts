@@ -1,3 +1,10 @@
+import {
+  budgetOverview,
+  saveBudget,
+  deleteBudget,
+  copyPreviousBudgets,
+  budgetPayments
+} from './budgets'
 import { cashForecast } from './forecast'
 import { listBriefs, getBrief, generateBrief, briefEvidence, deleteBrief } from './briefs'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
@@ -102,6 +109,11 @@ export async function syncWithBroadcast(): Promise<SyncResult | null> {
 }
 
 export function registerIpc(): void {
+  ipcMain.handle(IPC.budgets.overview, (_event, query) => budgetOverview(query))
+  ipcMain.handle(IPC.budgets.save, (_event, input) => saveBudget(input))
+  ipcMain.handle(IPC.budgets.delete, (_event, id) => deleteBudget(id))
+  ipcMain.handle(IPC.budgets.copyPrevious, (_event, query) => copyPreviousBudgets(query))
+  ipcMain.handle(IPC.budgets.payments, (_event, query) => budgetPayments(query))
   ipcMain.handle(IPC.analysis.forecast, (_event, input) => cashForecast(input))
   ipcMain.handle(IPC.briefs.list, () => listBriefs())
   ipcMain.handle(IPC.briefs.get, (_event, id) => getBrief(id))

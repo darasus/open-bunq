@@ -1,3 +1,4 @@
+import type { BudgetInput, BudgetOverview, BudgetQuery, BudgetPayment } from './budgets'
 import type { CashForecast, ForecastInput } from './forecast'
 import type { BriefInput, BriefSummary, SavedBrief, BriefTransaction } from './briefs'
 /**
@@ -188,6 +189,15 @@ export type AiStatus = {
 }
 
 export type OpenBunqApi = {
+  budgets: {
+    overview(query: BudgetQuery): Promise<BudgetOverview>
+    save(input: BudgetInput): Promise<void>
+    delete(id: number): Promise<void>
+    copyPrevious(query: BudgetQuery): Promise<number>
+    payments(
+      query: BudgetQuery & { category: CategoryId; offset: number }
+    ): Promise<{ rows: BudgetPayment[]; total: number }>
+  }
   briefs: {
     list(): Promise<BriefSummary[]>
     get(id: number): Promise<(SavedBrief & { stale: boolean }) | null>
@@ -283,6 +293,13 @@ export type OpenBunqApi = {
 
 /** IPC channel names. One per method, prefixed by domain. */
 export const IPC = {
+  budgets: {
+    overview: 'budgets:overview',
+    save: 'budgets:save',
+    delete: 'budgets:delete',
+    copyPrevious: 'budgets:copyPrevious',
+    payments: 'budgets:payments'
+  },
   briefs: {
     list: 'briefs:list',
     get: 'briefs:get',

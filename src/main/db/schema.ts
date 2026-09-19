@@ -140,3 +140,25 @@ export const financialBrief = sqliteTable('financial_brief', {
     .notNull()
     .$type<import('../../shared/briefs').BriefTransaction[]>()
 })
+
+/** Limits belong to one month and exact scope; copying a month never mutates earlier limits. */
+export const categoryBudget = sqliteTable(
+  'category_budget',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    month: text('month').notNull(),
+    scopeKey: text('scope_key').notNull(),
+    currency: text('currency').notNull(),
+    category: text('category').notNull().$type<import('../../shared/categories').CategoryId>(),
+    limitCents: integer('limit_cents').notNull(),
+    updatedAt: integer('updated_at').notNull()
+  },
+  (table) => [
+    uniqueIndex('idx_budget_month_scope_currency_category').on(
+      table.month,
+      table.scopeKey,
+      table.currency,
+      table.category
+    )
+  ]
+)

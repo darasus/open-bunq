@@ -4,6 +4,7 @@ import {
   Tags,
   FileText,
   CalendarClock,
+  Target,
   LayoutDashboard,
   Loader2,
   Lock,
@@ -29,6 +30,7 @@ import { cn } from '@/lib/utils'
 
 const nav = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
+  { to: '/budgets', label: 'Budgets', icon: Target },
   { to: '/forecast', label: 'Upcoming bills', icon: CalendarClock },
   { to: '/briefs', label: 'Monthly briefs', icon: FileText },
   { to: '/categories', label: 'Categories', icon: Tags },
@@ -42,6 +44,7 @@ const titles: Record<string, string> = {
   '/categories': 'Categories',
   '/briefs': 'Monthly briefs',
   '/forecast': 'Upcoming bills',
+  '/budgets': 'Budgets',
   '/privacy': 'Privacy',
   '/settings': 'Settings'
 }

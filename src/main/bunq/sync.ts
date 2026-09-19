@@ -336,6 +336,7 @@ export async function runSync(onProgress: ProgressListener): Promise<SyncResult>
 export function wipeFinancialData(): void {
   deleteAllBriefs()
   const db = getDb()
+  db.run(sql`DELETE FROM category_budget`)
   db.delete(transaction).run()
   db.delete(account).run()
   db.delete(syncRun).run()

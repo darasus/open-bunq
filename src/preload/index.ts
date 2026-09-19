@@ -21,6 +21,13 @@ import {
  * No raw `ipcRenderer` is exposed; each method maps to exactly one channel.
  */
 const api: OpenBunqApi = {
+  budgets: {
+    overview: (query) => ipcRenderer.invoke(IPC.budgets.overview, query),
+    save: (input) => ipcRenderer.invoke(IPC.budgets.save, input),
+    delete: (id) => ipcRenderer.invoke(IPC.budgets.delete, id),
+    copyPrevious: (query) => ipcRenderer.invoke(IPC.budgets.copyPrevious, query),
+    payments: (query) => ipcRenderer.invoke(IPC.budgets.payments, query)
+  },
   briefs: {
     list: () => ipcRenderer.invoke(IPC.briefs.list),
     get: (id) => ipcRenderer.invoke(IPC.briefs.get, id),

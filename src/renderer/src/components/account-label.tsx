@@ -36,6 +36,7 @@ export function AccountLabelToggle({ account }: { account: AccountRow }): React.
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
       void queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      void queryClient.invalidateQueries({ queryKey: ['analysis'] })
     }
   })
   return (

@@ -10,6 +10,7 @@ export function resetDb(): void {
   closeReadonlyDb()
   const db = getDb()
   db.run(sql`DELETE FROM financial_brief`)
+  db.run(sql`DELETE FROM category_budget`)
   db.run(sql`DELETE FROM "transaction"`)
   db.run(sql`DELETE FROM account`)
   db.run(sql`DELETE FROM counterparty`)

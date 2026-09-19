@@ -1,3 +1,4 @@
+import { BudgetsPage } from './routes/budgets'
 import { ForecastPage } from './routes/forecast'
 import { BriefsPage } from './routes/briefs'
 import {
@@ -81,7 +82,17 @@ const forecastRoute = createRoute({
   }),
   component: ForecastPage
 })
+const budgetsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/budgets',
+  validateSearch: (search: Record<string, unknown>): OverviewSearch => ({
+    account: typeof search.account === 'number' ? search.account : undefined,
+    scope: search.scope === 'personal' || search.scope === 'business' ? search.scope : undefined
+  }),
+  component: BudgetsPage
+})
 const routeTree = rootRoute.addChildren([
+  budgetsRoute,
   forecastRoute,
   briefsRoute,
   overviewRoute,

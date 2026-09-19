@@ -203,7 +203,12 @@ function Overview({
             range={range}
             onRange={setRange}
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" asChild>
+              <Link to="/budgets" search={{ account: accountId, scope }}>
+                Category budgets
+              </Link>
+            </Button>
             <Button variant="outline" asChild>
               <Link to="/forecast" search={{ account: accountId, scope }}>
                 Upcoming bills
