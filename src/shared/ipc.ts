@@ -134,6 +134,31 @@ export type Insight = {
   detail: string
 }
 
+export type CategorySource = 'rule' | 'ai' | 'user' | 'custom_rule'
+export type CategoryReviewQuery = {
+  search?: string
+  filter: 'pending' | 'all'
+  limit: number
+  offset: number
+}
+export type CategoryReviewRow = {
+  name: string
+  category: CategoryId
+  source: CategorySource
+  ruleId: number | null
+  transactionCount: number
+  lastSeen: number
+  description: string
+}
+export type CategoryRuleInput = {
+  pattern: string
+  matchType: 'equals' | 'contains'
+  category: CategoryId
+}
+export type CategoryRuleRow = CategoryRuleInput & { id: number; createdAt: number }
+export type CategoryRulePreview = { affected: number; protected: number; names: string[] }
+export type CategoryReviewInput = { names: string[]; category?: CategoryId }
+
 export type CategorizationStatus = {
   total: number
   uncategorized: number
@@ -216,6 +241,12 @@ export type OpenBunqApi = {
     delete(id: string): Promise<void>
   }
   categories: {
+    reviewList(query: CategoryReviewQuery): Promise<{ rows: CategoryReviewRow[]; total: number }>
+    review(input: CategoryReviewInput): Promise<number>
+    rules(): Promise<CategoryRuleRow[]>
+    previewRule(input: CategoryRuleInput): Promise<CategoryRulePreview>
+    createRule(input: CategoryRuleInput): Promise<{ id: number; affected: number }>
+    deleteRule(id: number): Promise<void>
     status(): Promise<CategorizationStatus>
     summary(input: { scope: AnalysisScope; from: number; to: number }): Promise<CategoryTotal[]>
     /** User override for every transaction with this counterparty. */
@@ -284,6 +315,12 @@ export const IPC = {
     delete: 'chats:delete'
   },
   categories: {
+    reviewList: 'categories:reviewList',
+    review: 'categories:review',
+    rules: 'categories:rules',
+    previewRule: 'categories:previewRule',
+    createRule: 'categories:createRule',
+    deleteRule: 'categories:deleteRule',
     status: 'categories:status',
     summary: 'categories:summary',
     setForCounterparty: 'categories:setForCounterparty',

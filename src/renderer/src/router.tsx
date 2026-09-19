@@ -10,6 +10,7 @@ import { OverviewPage } from './routes/overview'
 import { ChatPage } from './routes/chat'
 import { PrivacyPage } from './routes/privacy'
 import { SettingsPage } from './routes/settings'
+import { CategoriesPage } from './routes/categories'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -51,7 +52,18 @@ const settingsRoute = createRoute({
   component: SettingsPage
 })
 
-const routeTree = rootRoute.addChildren([overviewRoute, chatRoute, privacyRoute, settingsRoute])
+const categoriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/categories',
+  component: CategoriesPage
+})
+const routeTree = rootRoute.addChildren([
+  overviewRoute,
+  chatRoute,
+  privacyRoute,
+  settingsRoute,
+  categoriesRoute
+])
 
 // Hash history: the packaged app is served from file://, so path-based routing has nothing to resolve.
 export const router = createRouter({ routeTree, history: createHashHistory() })

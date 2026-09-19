@@ -8,7 +8,7 @@ A privacy-first personal finance cockpit for [bunq](https://www.bunq.com), shipp
 
 - **Overview:** balances across all accounts, personal/business labels, month-over-month comparison, six-month cashflow, spending by category, recurring payments, and rule-based insights.
 - **Chat:** an AI analyst with tools that run locally over your data. Every tool call shows you exactly what the model received. Choose GPT-5.6 Luna or Claude with your own OpenAI or Anthropic key.
-- **Categories:** keyword rules first, then an optional AI pass over counterparty _names only_, and your own edits always win.
+- **Categories:** review AI assignments and uncategorized merchants in the Categories inbox, confirm or correct merchants in bulk, and preview reusable name rules. Saved rules apply to existing and future merchants; manual corrections always win. AI categorization sends counterparty _names only_.
 
 ## Trust model
 

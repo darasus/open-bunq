@@ -45,6 +45,15 @@ import {
   setCounterpartyCategory
 } from './categories'
 import { isCategoryId } from '../shared/categories'
+import {
+  listCategoryReview,
+  reviewCounterparties,
+  listCategoryRules,
+  previewCategoryRule,
+  createCategoryRule,
+  deleteCategoryRule
+} from './category-review'
+import type { CategoryReviewInput, CategoryReviewQuery, CategoryRuleInput } from '../shared/ipc'
 import { abortChat, streamChat } from './ai/chat'
 import { getAiStatus, setProviderKey, clearProviderKey, findModel } from './ai/models'
 import { deleteAllChats, deleteChat, getChat, listChats, saveChat } from './chats'
@@ -277,6 +286,20 @@ export function registerIpc(): void {
       setCounterpartyCategory(input.name, input.category)
     }
   )
+  ipcMain.handle(IPC.categories.reviewList, (_event, input: CategoryReviewQuery) =>
+    listCategoryReview(input)
+  )
+  ipcMain.handle(IPC.categories.review, (_event, input: CategoryReviewInput) =>
+    reviewCounterparties(input)
+  )
+  ipcMain.handle(IPC.categories.rules, () => listCategoryRules())
+  ipcMain.handle(IPC.categories.previewRule, (_event, input: CategoryRuleInput) =>
+    previewCategoryRule(input)
+  )
+  ipcMain.handle(IPC.categories.createRule, (_event, input: CategoryRuleInput) =>
+    createCategoryRule(input)
+  )
+  ipcMain.handle(IPC.categories.deleteRule, (_event, id: number) => deleteCategoryRule(id))
   ipcMain.handle(IPC.categories.runAi, async () => {
     ensureCounterparties()
     return aiCategorize()

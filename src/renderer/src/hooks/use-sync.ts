@@ -23,6 +23,8 @@ export function useSyncProgress(): SyncProgress | null {
         void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         void queryClient.invalidateQueries({ queryKey: ['transactions'] })
         void queryClient.invalidateQueries({ queryKey: ['analysis'] })
+        void queryClient.invalidateQueries({ queryKey: ['category-review'] })
+        void queryClient.invalidateQueries({ queryKey: ['categorization'] })
       } else if (next.phase === 'payments' && next.fetched > 0) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
       }
