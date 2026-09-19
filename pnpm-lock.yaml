@@ -11,6 +11,9 @@ importers:
       '@ai-sdk/anthropic':
         specifier: ^4.0.52
         version: 4.0.52(zod@4.6.1)
+      '@ai-sdk/openai':
+        specifier: ^4.0.65
+        version: 4.0.65(zod@4.6.1)
       '@electron-toolkit/utils':
         specifier: ^4.0.0
         version: 4.0.0(electron@39.8.10)
@@ -191,6 +194,12 @@ packages:
 
   '@ai-sdk/mcp@2.0.48':
     resolution: {integrity: sha512-BE943h3I1eFe+7CgMfPz6novcCznslb5T4euAS+lNY+BBydNAE+KjmizZS6LClk71FSLKi/UOj5AzR1xuYyo9Q==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/openai@4.0.65':
+    resolution: {integrity: sha512-rpk1Tv7TR0H338zTKmSVMxv4yo++HDOxioiuvBySb8cWkx2fS10tWl/5cEwL0diJbcV/+p3+9gpIOre52UoQJA==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -5305,6 +5314,12 @@ snapshots:
       '@ai-sdk/provider-utils': 5.0.39(zod@4.6.1)
       cross-spawn: 7.0.6
       pkce-challenge: 5.0.1
+      zod: 4.6.1
+
+  '@ai-sdk/openai@4.0.65(zod@4.6.1)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.13
+      '@ai-sdk/provider-utils': 5.0.39(zod@4.6.1)
       zod: 4.6.1
 
   '@ai-sdk/provider-utils@5.0.39(zod@4.6.1)':

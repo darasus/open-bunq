@@ -12,6 +12,7 @@ describe('assertAllowedUrl', () => {
       'https://api.bunq.com/v1/user',
       'https://public-api.sandbox.bunq.com/v1/installation',
       'https://api.anthropic.com/v1/messages',
+      'https://api.openai.com/v1/responses',
       'https://github.com/darasus/open-bunq/releases/latest',
       'https://api.github.com/repos/darasus/open-bunq/releases',
       'https://objects.githubusercontent.com/x',
@@ -26,7 +27,9 @@ describe('assertAllowedUrl', () => {
     expect(() => assertAllowedUrl('https://evil.api.bunq.com.attacker.net/')).toThrow(
       /not on the allow-list/
     )
-    expect(() => assertAllowedUrl('https://api.openai.com/v1/chat')).toThrow(BlockedRequestError)
+    expect(() => assertAllowedUrl('https://api.openai.com.attacker.net/v1/responses')).toThrow(
+      BlockedRequestError
+    )
   })
 
   it('blocks plain http even for allowed hosts', () => {
@@ -38,6 +41,7 @@ describe('assertAllowedUrl', () => {
     expect(() => assertAllowedUrl('https://api.anthropic.com/v1/messages')).toThrow(
       /local-only mode/
     )
+    expect(() => assertAllowedUrl('https://api.openai.com/v1/responses')).toThrow(/local-only mode/)
     expect(() => assertAllowedUrl('https://api.bunq.com/v1/user')).not.toThrow()
   })
 })

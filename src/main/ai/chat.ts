@@ -1,18 +1,8 @@
-import { createAnthropic } from '@ai-sdk/anthropic'
 import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from 'ai'
 import type { ChatEvent } from '../../shared/ipc'
-import { is } from '@electron-toolkit/utils'
-import { getSecret } from '../keychain'
 import { listAccounts } from '../queries'
-import { getSetting } from '../settings'
+import { modelConfig } from './models'
 import { tools } from './tools'
-
-export const DEFAULT_MODEL = 'claude-opus-5'
-export const MODELS = [
-  { id: 'claude-opus-5', name: 'Claude Opus 5', note: 'Best reasoning' },
-  { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', note: 'Fast and capable' },
-  { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', note: 'Cheapest' }
-] as const
 
 const controllers = new Map<string, AbortController>()
 
@@ -44,29 +34,18 @@ export async function streamChat(
   messages: UIMessage[],
   send: (event: ChatEvent) => void
 ): Promise<void> {
-  if (getSetting('ai.localOnly') === 'true')
-    throw new Error('Local-only mode is on. Turn it off in Settings to use the chat.')
-  // In development only, fall back to the shell's ANTHROPIC_API_KEY so the chat can be
-  // exercised without pasting a key. Packaged builds never read the environment.
-  const apiKey = getSecret('ai.apiKey') ?? (is.dev ? process.env.ANTHROPIC_API_KEY : undefined)
-  if (!apiKey) throw new Error('Add an Anthropic API key in Settings first.')
-
-  const modelId = getSetting('ai.model') ?? DEFAULT_MODEL
-  const anthropic = createAnthropic({ apiKey })
+  const config = modelConfig('chat')
   const controller = new AbortController()
   controllers.set(requestId, controller)
 
   try {
     const result = streamText({
-      model: anthropic(modelId),
+      ...config,
       system: systemPrompt(),
       messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       stopWhen: stepCountIs(10),
-      abortSignal: controller.signal,
-      providerOptions: modelId.startsWith('claude-haiku')
-        ? {}
-        : { anthropic: { thinking: { type: 'adaptive', display: 'summarized' } } }
+      abortSignal: controller.signal
     })
 
     for await (const chunk of result.toUIMessageStream({

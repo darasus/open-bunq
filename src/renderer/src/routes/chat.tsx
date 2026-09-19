@@ -80,7 +80,7 @@ export function ChatPage(): React.JSX.Element {
             <EmptyDescription>
               {ai.data?.localOnly
                 ? 'The chat does not send anything to an AI provider while local-only mode is enabled.'
-                : 'Add your Anthropic API key in Settings. The key is stored in your OS keychain and only used to talk to Anthropic directly.'}
+                : 'Add the API key for your selected chat model in Settings. Keys are stored in your OS keychain and sent only to their provider.'}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
