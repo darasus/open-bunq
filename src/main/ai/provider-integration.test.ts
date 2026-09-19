@@ -9,6 +9,7 @@ import {
   setCounterpartyCategory
 } from '../categories'
 import { deleteAllSecrets } from '../keychain'
+import { createCategoryRule } from '../category-review'
 import { setSetting } from '../settings'
 import { streamChat } from './chat'
 import { setProviderKey } from './models'
@@ -165,6 +166,27 @@ describe('provider integration', () => {
     expect(counterpartyCategory('Merchant B')).toBe('business_expenses')
     expect(counterpartyCategory('Jumbo')).toBe('groceries')
     expect(counterpartyCategory('Invented')).toBe('other')
+  })
+
+  it('preserves a saved rule created while an AI batch is running', async () => {
+    seedMerchant('Merchant A')
+    fetchMock.mockImplementationOnce(async () => {
+      createCategoryRule({
+        pattern: 'Merchant A',
+        matchType: 'equals',
+        category: 'business_expenses'
+      })
+      return openaiObject([{ name: 'Merchant A', category: 'shopping' }])
+    })
+    expect(await aiCategorize()).toEqual({ categorized: 0, skipped: null })
+    expect(counterpartyCategory('Merchant A')).toBe('business_expenses')
+  })
+
+  it('does not send names covered by saved rules to the model, even for Other', async () => {
+    seedMerchant('Merchant A')
+    createCategoryRule({ pattern: 'Merchant A', matchType: 'equals', category: 'other' })
+    expect(await aiCategorize()).toEqual({ categorized: 0, skipped: null })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('rejects invalid categories without writing changes and permits a retry', async () => {

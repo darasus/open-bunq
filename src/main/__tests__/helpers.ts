@@ -12,6 +12,7 @@ export function resetDb(): void {
   db.run(sql`DELETE FROM "transaction"`)
   db.run(sql`DELETE FROM account`)
   db.run(sql`DELETE FROM counterparty`)
+  db.run(sql`DELETE FROM category_rule`)
   db.run(sql`DELETE FROM setting`)
   db.run(sql`DELETE FROM bunq_context`)
   db.run(sql`DELETE FROM chat`)

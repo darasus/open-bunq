@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 /** Small key/value store for non-secret app settings. Secrets live in the OS keychain. */
 export const setting = sqliteTable('setting', {
@@ -99,12 +99,26 @@ export const chat = sqliteTable('chat', {
   updatedAt: integer('updated_at').notNull()
 })
 
+/** User-defined merchant rules. Newest matching rule wins; manual corrections always win. */
+export const categoryRule = sqliteTable(
+  'category_rule',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    pattern: text('pattern').notNull(),
+    matchType: text('match_type', { enum: ['equals', 'contains'] }).notNull(),
+    category: text('category').notNull(),
+    createdAt: integer('created_at').notNull()
+  },
+  (table) => [uniqueIndex('idx_category_rule_match').on(table.matchType, table.pattern)]
+)
+
 /** One row per counterparty name. Category comes from a rule, the model, or the user. */
 export const counterparty = sqliteTable('counterparty', {
   name: text('name').primaryKey(),
   category: text('category').notNull().default('other'),
-  source: text('source', { enum: ['rule', 'ai', 'user'] })
+  source: text('source', { enum: ['rule', 'ai', 'user', 'custom_rule'] })
     .notNull()
     .default('rule'),
+  ruleId: integer('rule_id').references(() => categoryRule.id, { onDelete: 'set null' }),
   updatedAt: integer('updated_at').notNull()
 })

@@ -161,6 +161,7 @@ export function AiSettingsCard(): React.JSX.Element {
       void queryClient.invalidateQueries({ queryKey: catKey })
       void queryClient.invalidateQueries({ queryKey: ['transactions'] })
       void queryClient.invalidateQueries({ queryKey: ['analysis'] })
+      void queryClient.invalidateQueries({ queryKey: ['category-review'] })
     }
   })
   const data = status.data

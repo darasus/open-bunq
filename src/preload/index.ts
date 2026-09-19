@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { CategoryId } from '../shared/categories'
 import {
   IPC,
+  type CategoryReviewInput,
+  type CategoryReviewQuery,
+  type CategoryRuleInput,
   type AccountLabel,
   type AiProvider,
   type AnalysisScope,
@@ -82,6 +85,14 @@ const api: OpenBunqApi = {
     delete: (id: string) => ipcRenderer.invoke(IPC.chats.delete, id)
   },
   categories: {
+    reviewList: (input: CategoryReviewQuery) =>
+      ipcRenderer.invoke(IPC.categories.reviewList, input),
+    review: (input: CategoryReviewInput) => ipcRenderer.invoke(IPC.categories.review, input),
+    rules: () => ipcRenderer.invoke(IPC.categories.rules),
+    previewRule: (input: CategoryRuleInput) =>
+      ipcRenderer.invoke(IPC.categories.previewRule, input),
+    createRule: (input: CategoryRuleInput) => ipcRenderer.invoke(IPC.categories.createRule, input),
+    deleteRule: (id: number) => ipcRenderer.invoke(IPC.categories.deleteRule, id),
     status: () => ipcRenderer.invoke(IPC.categories.status),
     summary: (input: { scope: AnalysisScope; from: number; to: number }) =>
       ipcRenderer.invoke(IPC.categories.summary, input),

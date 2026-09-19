@@ -1,9 +1,10 @@
 import { generateObject } from 'ai'
-import { eq, sql } from 'drizzle-orm'
+import { desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { CATEGORIES, CATEGORY_IDS, type CategoryId } from '../shared/categories'
 import { getDb } from './db'
-import { counterparty } from './db/schema'
+import { categoryRule, counterparty } from './db/schema'
+import { matchesCategoryRule } from './category-rules'
 import { modelConfig, selectedModel, getProviderKey } from './ai/models'
 import { getSetting } from './settings'
 
@@ -415,10 +416,18 @@ export function ensureCounterparties(): number {
   `)
   if (missing.length === 0) return 0
   const now = Date.now()
+  const rules = db.select().from(categoryRule).orderBy(desc(categoryRule.id)).all()
   db.transaction((tx) => {
     for (const { name } of missing) {
+      const rule = rules.find((r) => matchesCategoryRule(name, r))
       tx.insert(counterparty)
-        .values({ name, category: categoryByRule(name), source: 'rule', updatedAt: now })
+        .values({
+          name,
+          category: rule?.category ?? categoryByRule(name),
+          source: rule ? 'custom_rule' : 'rule',
+          ruleId: rule?.id ?? null,
+          updatedAt: now
+        })
         .onConflictDoNothing()
         .run()
     }
@@ -432,7 +441,7 @@ export function setCounterpartyCategory(name: string, category: CategoryId): voi
     .values({ name, category, source: 'user', updatedAt: Date.now() })
     .onConflictDoUpdate({
       target: counterparty.name,
-      set: { category, source: 'user', updatedAt: Date.now() }
+      set: { category, source: 'user', ruleId: null, updatedAt: Date.now() }
     })
     .run()
 }

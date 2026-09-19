@@ -53,6 +53,8 @@ export function TransactionPanel({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['transactions'] })
       void queryClient.invalidateQueries({ queryKey: ['analysis'] })
+      void queryClient.invalidateQueries({ queryKey: ['category-review'] })
+      void queryClient.invalidateQueries({ queryKey: ['categorization'] })
     }
   })
   const income = tx.amountCents > 0 && !tx.internal
