@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.52",
+    "@ai-sdk/openai": "^4.0.65",
     "@electron-toolkit/utils": "^4.0.0",
     "ai": "^7.0.97",
     "better-sqlite3": "^13.0.3",

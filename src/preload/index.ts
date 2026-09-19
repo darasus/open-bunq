@@ -3,6 +3,7 @@ import type { CategoryId } from '../shared/categories'
 import {
   IPC,
   type AccountLabel,
+  type AiProvider,
   type AnalysisScope,
   type BunqEnvironment,
   type ChatEvent,
@@ -54,8 +55,9 @@ const api: OpenBunqApi = {
   },
   ai: {
     getStatus: () => ipcRenderer.invoke(IPC.ai.getStatus),
-    setKey: (key: string) => ipcRenderer.invoke(IPC.ai.setKey, key),
-    clearKey: () => ipcRenderer.invoke(IPC.ai.clearKey)
+    setKey: (input: { provider: AiProvider; key: string }) =>
+      ipcRenderer.invoke(IPC.ai.setKey, input),
+    clearKey: (provider: AiProvider) => ipcRenderer.invoke(IPC.ai.clearKey, provider)
   },
   chat: {
     start: (input: { requestId: string; chatId: string; messages: unknown[] }) =>

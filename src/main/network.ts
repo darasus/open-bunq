@@ -7,7 +7,7 @@ import { getSetting } from './settings'
  * the network entirely in index.ts.
  */
 const BUNQ_HOSTS = new Set(['api.bunq.com', 'public-api.sandbox.bunq.com'])
-const AI_HOSTS = new Set(['api.anthropic.com'])
+const AI_HOSTS = new Set(['api.anthropic.com', 'api.openai.com'])
 const UPDATE_HOSTS = new Set([
   'github.com',
   'api.github.com',

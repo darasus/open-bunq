@@ -1,12 +1,10 @@
-import { createAnthropic } from '@ai-sdk/anthropic'
 import { generateObject } from 'ai'
 import { eq, sql } from 'drizzle-orm'
-import { is } from '@electron-toolkit/utils'
 import { z } from 'zod'
 import { CATEGORIES, CATEGORY_IDS, type CategoryId } from '../shared/categories'
 import { getDb } from './db'
 import { counterparty } from './db/schema'
-import { getSecret } from './keychain'
+import { modelConfig, selectedModel, getProviderKey } from './ai/models'
 import { getSetting } from './settings'
 
 /**
@@ -456,7 +454,6 @@ export function categorizationStatus(): { total: number; uncategorized: number }
 }
 
 const BATCH = 80
-const CATEGORIZE_MODEL = 'claude-haiku-4-5'
 let running = false
 
 /**
@@ -468,8 +465,8 @@ export async function aiCategorize(
 ): Promise<{ categorized: number; skipped: string | null }> {
   if (running) return { categorized: 0, skipped: 'already running' }
   if (getSetting('ai.localOnly') === 'true') return { categorized: 0, skipped: 'local-only mode' }
-  const apiKey = getSecret('ai.apiKey') ?? (is.dev ? process.env.ANTHROPIC_API_KEY : undefined)
-  if (!apiKey) return { categorized: 0, skipped: 'no API key' }
+  if (!getProviderKey(selectedModel('categorization').provider))
+    return { categorized: 0, skipped: 'no API key' }
 
   running = true
   try {
@@ -486,7 +483,6 @@ export async function aiCategorize(
       .map((r) => r.name)
     if (pending.length === 0) return { categorized: 0, skipped: null }
 
-    const anthropic = createAnthropic({ apiKey })
     const schema = z.object({
       assignments: z.array(z.object({ name: z.string(), category: z.enum(CATEGORY_IDS) }))
     })
@@ -496,7 +492,7 @@ export async function aiCategorize(
     for (let i = 0; i < pending.length; i += BATCH) {
       const names = pending.slice(i, i + BATCH)
       const { object } = await generateObject({
-        model: anthropic(CATEGORIZE_MODEL),
+        ...modelConfig('categorization'),
         schema,
         system: `You classify bank counterparty names from a Dutch bank account into spending categories. Use exactly one category id per name from this list:\n${taxonomy}\nPersonal names of people are usually "other" unless clearly a landlord (housing) or employer (income). Return every input name exactly as given.`,
         prompt: `Classify these counterparty names:\n${names.map((n) => `- ${n}`).join('\n')}`
@@ -505,11 +501,14 @@ export async function aiCategorize(
       db.transaction((tx) => {
         for (const a of object.assignments) {
           if (!names.includes(a.name)) continue
-          tx.update(counterparty)
+          const result = tx
+            .update(counterparty)
             .set({ category: a.category, source: 'ai', updatedAt: now })
-            .where(sql`${counterparty.name} = ${a.name} AND ${counterparty.source} <> 'user'`)
+            .where(
+              sql`${counterparty.name} = ${a.name} AND ${counterparty.source} = 'rule' AND ${counterparty.category} = 'other'`
+            )
             .run()
-          categorized++
+          categorized += result.changes
         }
       })
     }

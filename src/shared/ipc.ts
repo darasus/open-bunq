@@ -22,7 +22,12 @@ export type UpdateCheck =
   | { status: 'available'; version: string }
   | { status: 'error'; message: string }
 
-export type SettingKey = 'bunq.backfillMonths' | 'ai.model' | 'ai.localOnly' | 'ai.autoCategorize'
+export type SettingKey =
+  | 'bunq.backfillMonths'
+  | 'ai.model'
+  | 'ai.localOnly'
+  | 'ai.autoCategorize'
+  | 'ai.categorizationModel'
 
 export type BunqEnvironment = 'sandbox' | 'production'
 
@@ -142,11 +147,17 @@ export type ChatEvent =
 
 export type ChatSummary = { id: string; title: string; createdAt: number; updatedAt: number }
 
+export type AiProvider = 'openai' | 'anthropic'
+export type AiModel = { id: string; provider: AiProvider; name: string; note: string }
+
 export type AiStatus = {
   hasKey: boolean
   model: string
+  categorizationModel: string
+  categorizationHasKey: boolean
   localOnly: boolean
-  models: { id: string; name: string; note: string }[]
+  models: AiModel[]
+  providers: { id: AiProvider; name: string; hasKey: boolean; hasStoredKey: boolean }[]
 }
 
 export type OpenBunqApi = {
@@ -189,8 +200,8 @@ export type OpenBunqApi = {
   ai: {
     getStatus(): Promise<AiStatus>
     /** Stores the provider key in the OS keychain. */
-    setKey(key: string): Promise<void>
-    clearKey(): Promise<void>
+    setKey(input: { provider: AiProvider; key: string }): Promise<void>
+    clearKey(provider: AiProvider): Promise<void>
   }
   chat: {
     /** Starts a turn. Resolves when the stream has finished (or failed). */

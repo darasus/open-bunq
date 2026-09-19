@@ -13,6 +13,7 @@ export type SecretKey =
   | 'bunq.installationToken'
   | 'bunq.sessionToken'
   | 'ai.apiKey'
+  | 'ai.openai.apiKey'
 
 type SecretFile = Partial<Record<SecretKey, string>>
 

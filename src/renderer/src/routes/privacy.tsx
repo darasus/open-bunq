@@ -11,13 +11,22 @@ const rows: { data: string; where: string; leaves: string }[] = [
   },
   { data: 'RSA signing key', where: 'OS keychain', leaves: 'Never' },
   { data: 'bunq session token', where: 'Memory and OS keychain', leaves: 'Only to bunq' },
-  { data: 'Accounts, balances, transactions', where: 'Local SQLite file', leaves: 'Never' },
-  { data: 'Chat history', where: 'Local SQLite file', leaves: 'Never' },
+  {
+    data: 'Accounts, balances, transactions',
+    where: 'Local SQLite file',
+    leaves:
+      'Account context and data returned by chat tools are sent to your selected chat provider'
+  },
+  {
+    data: 'Chat history',
+    where: 'Local SQLite file',
+    leaves: 'Messages in the current conversation are sent to your selected chat provider'
+  },
   {
     data: 'What the AI sees',
     where: 'Shown to you per question',
     leaves:
-      'Only the tool results for that one question, to the provider you configured with your own key'
+      'Chat messages, account context and tool results; categorization sends counterparty names only'
   },
   { data: 'AI provider key', where: 'OS keychain', leaves: 'Only to that provider' },
   { data: 'open-bunq server', where: 'Does not exist', leaves: '' }
@@ -45,7 +54,8 @@ export function PrivacyPage(): React.JSX.Element {
     <Page>
       <div className="mx-auto flex max-w-[1180px] flex-col gap-8 animate-fade-up">
         <p className="max-w-xl text-sm text-muted-foreground">
-          open-bunq has no server. Your keys and your transaction history never leave this computer.
+          open-bunq has no server. Your data is stored locally; AI features send the context
+          described below directly to your selected provider.
         </p>
 
         <Section title="What is stored where" bodyClassName="pt-0">
@@ -83,7 +93,7 @@ export function PrivacyPage(): React.JSX.Element {
                   <code className="select-text rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
                     {(hosts.data ?? []).join(', ')}
                   </code>
-                  . The Anthropic host is blocked too while local-only mode is on.
+                  . The OpenAI and Anthropic hosts are blocked too while local-only mode is on.
                 </>,
                 'The window that renders this UI is sandboxed and blocked from the network entirely.',
                 'Every chat tool call shows the exact data that was sent to the AI, before you read the answer.',

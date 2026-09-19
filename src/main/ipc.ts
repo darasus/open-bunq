@@ -4,7 +4,6 @@ import { join } from 'path'
 import {
   IPC,
   type AccountLabel,
-  type AiStatus,
   type AnalysisScope,
   type CategorizationStatus,
   type ChatEvent,
@@ -46,10 +45,9 @@ import {
   setCounterpartyCategory
 } from './categories'
 import { isCategoryId } from '../shared/categories'
-import { abortChat, DEFAULT_MODEL, MODELS, streamChat } from './ai/chat'
+import { abortChat, streamChat } from './ai/chat'
+import { getAiStatus, setProviderKey, clearProviderKey, findModel } from './ai/models'
 import { deleteAllChats, deleteChat, getChat, listChats, saveChat } from './chats'
-import { is } from '@electron-toolkit/utils'
-import { deleteSecret, getSecret, setSecret } from './keychain'
 import { getSetting, setSetting } from './settings'
 
 const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'doc.bunq.com', 'www.bunq.com'])
@@ -147,6 +145,7 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.settings.get, (_event, key: SettingKey) => getSetting(key))
   ipcMain.handle(IPC.settings.set, (_event, key: SettingKey, value: string) => {
     if (typeof value !== 'string') throw new Error('Setting value must be a string')
+    if (key === 'ai.model' || key === 'ai.categorizationModel') findModel(value)
     setSetting(key, value)
   })
 
@@ -215,18 +214,11 @@ export function registerIpc(): void {
     })
   )
 
-  ipcMain.handle(IPC.ai.getStatus, (): AiStatus => ({
-    hasKey: getSecret('ai.apiKey') !== null || (is.dev && !!process.env.ANTHROPIC_API_KEY),
-    model: getSetting('ai.model') ?? DEFAULT_MODEL,
-    localOnly: getSetting('ai.localOnly') === 'true',
-    models: [...MODELS]
-  }))
-  ipcMain.handle(IPC.ai.setKey, (_event, key: unknown) => {
-    if (typeof key !== 'string' || key.trim().length < 20)
-      throw new Error('That does not look like an API key')
-    setSecret('ai.apiKey', key.trim())
-  })
-  ipcMain.handle(IPC.ai.clearKey, () => deleteSecret('ai.apiKey'))
+  ipcMain.handle(IPC.ai.getStatus, () => getAiStatus())
+  ipcMain.handle(IPC.ai.setKey, (_event, input: { provider?: unknown; key?: unknown }) =>
+    setProviderKey(input?.provider, input?.key)
+  )
+  ipcMain.handle(IPC.ai.clearKey, (_event, provider: unknown) => clearProviderKey(provider))
 
   ipcMain.handle(
     IPC.chat.start,
