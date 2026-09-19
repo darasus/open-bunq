@@ -1,3 +1,4 @@
+import { deleteAllBriefs } from '../briefs'
 import { eq, sql } from 'drizzle-orm'
 import type { SyncProgress, SyncResult } from '../../shared/ipc'
 import { getDb } from '../db'
@@ -333,6 +334,7 @@ export async function runSync(onProgress: ProgressListener): Promise<SyncResult>
 }
 
 export function wipeFinancialData(): void {
+  deleteAllBriefs()
   const db = getDb()
   db.delete(transaction).run()
   db.delete(account).run()

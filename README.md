@@ -8,6 +8,7 @@ A privacy-first personal finance cockpit for [bunq](https://www.bunq.com), shipp
 
 - **Overview:** balances across all accounts, personal/business labels, month-over-month comparison, six-month cashflow, spending by category, recurring payments, and rule-based insights.
 - **Chat:** an AI analyst with tools that run locally over your data. Every tool call shows you exactly what the model received. Choose GPT-5.6 Luna or Claude with your own OpenAI or Anthropic key.
+- **Monthly briefs:** generate a saved financial review with the Chat & analysis model (Luna by default for new setups). Local calculations compare matching periods, separate currencies, explain spending drivers, and detect possible recurring changes. Every finding links to saved transaction evidence; regenerate a new revision after syncing or correcting categories. Brief generation sends period dates, merchant names, categories and calculated findings, never raw transaction records, descriptions or IBANs. Reading saved briefs works offline.
 - **Categories:** review AI assignments and uncategorized merchants in the Categories inbox, confirm or correct merchants in bulk, and preview reusable name rules. Saved rules apply to existing and future merchants; manual corrections always win. AI categorization sends counterparty _names only_.
 
 ## Trust model

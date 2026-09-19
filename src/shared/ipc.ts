@@ -1,3 +1,4 @@
+import type { BriefInput, BriefSummary, SavedBrief, BriefTransaction } from './briefs'
 /**
  * The complete contract between the renderer and the main process.
  *
@@ -186,6 +187,17 @@ export type AiStatus = {
 }
 
 export type OpenBunqApi = {
+  briefs: {
+    list(): Promise<BriefSummary[]>
+    get(id: number): Promise<(SavedBrief & { stale: boolean }) | null>
+    generate(input: BriefInput): Promise<number>
+    evidence(input: {
+      id: number
+      factId: string
+      offset: number
+    }): Promise<{ rows: BriefTransaction[]; total: number }>
+    delete(id: number): Promise<void>
+  }
   app: {
     getInfo(): Promise<AppInfo>
     openDataDir(): Promise<void>
@@ -269,6 +281,13 @@ export type OpenBunqApi = {
 
 /** IPC channel names. One per method, prefixed by domain. */
 export const IPC = {
+  briefs: {
+    list: 'briefs:list',
+    get: 'briefs:get',
+    generate: 'briefs:generate',
+    evidence: 'briefs:evidence',
+    delete: 'briefs:delete'
+  },
   app: {
     getInfo: 'app:getInfo',
     openDataDir: 'app:openDataDir',

@@ -122,3 +122,21 @@ export const counterparty = sqliteTable('counterparty', {
   ruleId: integer('rule_id').references(() => categoryRule.id, { onDelete: 'set null' }),
   updatedAt: integer('updated_at').notNull()
 })
+
+/** Immutable local report and evidence snapshot; regeneration creates another revision. */
+export const financialBrief = sqliteTable('financial_brief', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  month: text('month').notNull(),
+  scopeLabel: text('scope_label').notNull(),
+  createdAt: integer('created_at').notNull(),
+  model: text('model').notNull(),
+  snapshot: text('snapshot', { mode: 'json' })
+    .notNull()
+    .$type<import('../../shared/briefs').BriefSnapshot>(),
+  narrative: text('narrative', { mode: 'json' })
+    .notNull()
+    .$type<import('../../shared/briefs').BriefNarrative>(),
+  evidence: text('evidence', { mode: 'json' })
+    .notNull()
+    .$type<import('../../shared/briefs').BriefTransaction[]>()
+})

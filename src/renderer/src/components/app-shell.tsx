@@ -2,6 +2,7 @@ import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-route
 import { useQuery } from '@tanstack/react-query'
 import {
   Tags,
+  FileText,
   LayoutDashboard,
   Loader2,
   Lock,
@@ -27,6 +28,7 @@ import { cn } from '@/lib/utils'
 
 const nav = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
+  { to: '/briefs', label: 'Monthly briefs', icon: FileText },
   { to: '/categories', label: 'Categories', icon: Tags },
   { to: '/privacy', label: 'Privacy', icon: ShieldCheck },
   { to: '/settings', label: 'Settings', icon: Settings }
@@ -36,6 +38,7 @@ const titles: Record<string, string> = {
   '/': 'Overview',
   '/chat': 'Chat',
   '/categories': 'Categories',
+  '/briefs': 'Monthly briefs',
   '/privacy': 'Privacy',
   '/settings': 'Settings'
 }
