@@ -108,6 +108,7 @@ const api: OpenBunqApi = {
     runAi: () => ipcRenderer.invoke(IPC.categories.runAi)
   },
   analysis: {
+    forecast: (input) => ipcRenderer.invoke(IPC.analysis.forecast, input),
     recurring: (input: { scope: AnalysisScope; months: number }) =>
       ipcRenderer.invoke(IPC.analysis.recurring, input),
     insights: (input: { scope: AnalysisScope }) => ipcRenderer.invoke(IPC.analysis.insights, input),

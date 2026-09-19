@@ -1,3 +1,4 @@
+import type { CashForecast, ForecastInput } from './forecast'
 import type { BriefInput, BriefSummary, SavedBrief, BriefTransaction } from './briefs'
 /**
  * The complete contract between the renderer and the main process.
@@ -267,6 +268,7 @@ export type OpenBunqApi = {
     runAi(): Promise<{ categorized: number; skipped: string | null }>
   }
   analysis: {
+    forecast(input: ForecastInput): Promise<CashForecast>
     recurring(input: { scope: AnalysisScope; months: number }): Promise<RecurringItem[]>
     insights(input: { scope: AnalysisScope }): Promise<Insight[]>
     monthly(input: { scope: AnalysisScope; months: number }): Promise<MonthSummary[]>
@@ -346,6 +348,7 @@ export const IPC = {
     runAi: 'categories:runAi'
   },
   analysis: {
+    forecast: 'analysis:forecast',
     recurring: 'analysis:recurring',
     insights: 'analysis:insights',
     monthly: 'analysis:monthly',
