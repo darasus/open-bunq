@@ -82,49 +82,67 @@ function accountTypeFromKey(key: string): string {
 
 async function syncAccounts(user: BunqUser): Promise<number[]> {
   const userId = user.id
-  const result = await request<Record<string, RawAccount>>(
-    'GET',
-    `/user/${userId}/monetary-account?count=${PAGE_SIZE}`
-  )
   const db = getDb()
   const now = Date.now()
-  const ids: number[] = []
+  const ids = new Set<number>()
+  let oldest: number | undefined
 
-  for (const item of result.Response) {
-    const [key, raw] = Object.entries(item)[0] ?? []
-    if (!key || !raw) continue
-    const iban = raw.alias?.find((alias) => alias.type === 'IBAN')?.value ?? null
-    const label = user.kind === 'company' || looksLikeBusiness(raw) ? 'business' : 'personal'
-    const values = {
-      userId,
-      ownerKind: user.kind,
-      type: accountTypeFromKey(key),
-      name: raw.description,
-      iban,
-      currency: raw.currency,
-      balanceCents: toCents(raw.balance.value),
-      status: raw.status,
-      updatedAt: now
+  for (;;) {
+    const query = new URLSearchParams({ count: String(PAGE_SIZE) })
+    if (oldest !== undefined) query.set('older_id', String(oldest))
+    const result = await request<Record<string, RawAccount>>(
+      'GET',
+      `/user/${userId}/monetary-account?${query.toString()}`
+    )
+    if (result.Response.length === 0) break
+    let pageOldest = Infinity
+
+    for (const item of result.Response) {
+      const [key, raw] = Object.entries(item)[0] ?? []
+      if (!key || !raw) continue
+      pageOldest = Math.min(pageOldest, raw.id)
+      const iban = raw.alias?.find((alias) => alias.type === 'IBAN')?.value ?? null
+      const label = user.kind === 'company' || looksLikeBusiness(raw) ? 'business' : 'personal'
+      const values = {
+        userId,
+        ownerKind: user.kind,
+        type: accountTypeFromKey(key),
+        name: raw.description,
+        iban,
+        currency: raw.currency,
+        balanceCents: toCents(raw.balance.value),
+        status: raw.status,
+        updatedAt: now
+      }
+      db.insert(account)
+        .values({ id: raw.id, ...values, label, createdAt: parseBunqTimestamp(raw.created) })
+        .onConflictDoUpdate({
+          target: account.id,
+          set: {
+            ...values,
+            label: sql`CASE WHEN label_overridden = 1 THEN label ELSE ${label} END`
+          }
+        })
+        .run()
+      ids.add(raw.id)
     }
-    db.insert(account)
-      .values({ id: raw.id, ...values, label, createdAt: parseBunqTimestamp(raw.created) })
-      .onConflictDoUpdate({
-        target: account.id,
-        set: { ...values, label: sql`CASE WHEN label_overridden = 1 THEN label ELSE ${label} END` }
-      })
-      .run()
-    ids.push(raw.id)
+    if (!result.Pagination?.older_url) break
+    if (!Number.isFinite(pageOldest) || (oldest !== undefined && pageOldest >= oldest))
+      throw new Error('Account pagination did not advance')
+    oldest = pageOldest
   }
-  return ids
+  return [...ids]
 }
 
 function storePayments(accountId: number, payments: RawPayment[]): number {
   if (payments.length === 0) return 0
   const db = getDb()
   const now = Date.now()
-  db.transaction((tx) => {
+  return db.transaction((tx) => {
+    let inserted = 0
     for (const p of payments) {
-      tx.insert(transaction)
+      const result = tx
+        .insert(transaction)
         .values({
           id: p.id,
           accountId,
@@ -145,9 +163,10 @@ function storePayments(accountId: number, payments: RawPayment[]): number {
         })
         .onConflictDoNothing()
         .run()
+      inserted += result.changes
     }
+    return inserted
   })
-  return payments.length
 }
 
 function backfillHorizonMs(): number | null {
@@ -201,21 +220,26 @@ async function syncAccountPayments(
       accountId,
       cursor ? { newer_id: cursor } : {}
     )
-    if (payments.length === 0) break
+    if (payments.length === 0) {
+      if (newest === null) backfillDone = true
+      break
+    }
     fetched += storePayments(accountId, payments)
     const ids = payments.map((p) => p.id)
     newest = Math.max(newest ?? 0, ...ids)
     oldest = oldest === null ? Math.min(...ids) : Math.min(oldest, ...ids)
+    // An account that was empty on an earlier sync may now need a backfill.
+    if (!cursor) backfillDone = !pagination?.older_url
     db.update(account)
-      .set({ newestPaymentId: newest, oldestPaymentId: oldest })
+      .set({ newestPaymentId: newest, oldestPaymentId: oldest, backfillDone })
       .where(eq(account.id, accountId))
       .run()
     if (!cursor) {
       // First page ever: older pages come from the backfill loop below.
-      if (!pagination?.older_url) backfillDone = true
       break
     }
     if (!pagination?.newer_url) break
+    if (newest <= cursor) throw new Error('Payment pagination did not advance')
     cursor = newest
   }
 
@@ -229,7 +253,10 @@ async function syncAccountPayments(
       break
     }
     fetched += storePayments(accountId, payments)
-    oldest = Math.min(oldest, ...payments.map((p) => p.id))
+    const pageOldest = Math.min(...payments.map((p) => p.id))
+    if (pagination?.older_url && pageOldest >= oldest)
+      throw new Error('Payment pagination did not advance')
+    oldest = Math.min(oldest, pageOldest)
     const reachedHorizon =
       horizon !== null && payments.some((p) => parseBunqTimestamp(p.created) < horizon)
     if (!pagination?.older_url || reachedHorizon) backfillDone = true
@@ -257,7 +284,6 @@ export function failInterruptedSyncs(): void {
 
 export async function runSync(onProgress: ProgressListener): Promise<SyncResult> {
   if (running) throw new Error('A sync is already running')
-  running = true
   const db = getDb()
   const run = db
     .insert(syncRun)
@@ -265,6 +291,7 @@ export async function runSync(onProgress: ProgressListener): Promise<SyncResult>
     .returning()
     .get()
 
+  running = true
   try {
     onProgress({ phase: 'accounts', message: 'Loading accounts' })
     const users = await listUsers()
