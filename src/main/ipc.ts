@@ -1,3 +1,4 @@
+import { cashForecast } from './forecast'
 import { listBriefs, getBrief, generateBrief, briefEvidence, deleteBrief } from './briefs'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { existsSync, rmSync } from 'fs'
@@ -101,6 +102,7 @@ export async function syncWithBroadcast(): Promise<SyncResult | null> {
 }
 
 export function registerIpc(): void {
+  ipcMain.handle(IPC.analysis.forecast, (_event, input) => cashForecast(input))
   ipcMain.handle(IPC.briefs.list, () => listBriefs())
   ipcMain.handle(IPC.briefs.get, (_event, id) => getBrief(id))
   ipcMain.handle(IPC.briefs.generate, (_event, input) => generateBrief(input))

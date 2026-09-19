@@ -1,3 +1,4 @@
+import { ForecastPage } from './routes/forecast'
 import { BriefsPage } from './routes/briefs'
 import {
   createHashHistory,
@@ -71,7 +72,17 @@ const briefsRoute = createRoute({
   }),
   component: BriefsPage
 })
+const forecastRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forecast',
+  validateSearch: (search: Record<string, unknown>): OverviewSearch => ({
+    account: typeof search.account === 'number' ? search.account : undefined,
+    scope: search.scope === 'personal' || search.scope === 'business' ? search.scope : undefined
+  }),
+  component: ForecastPage
+})
 const routeTree = rootRoute.addChildren([
+  forecastRoute,
   briefsRoute,
   overviewRoute,
   chatRoute,

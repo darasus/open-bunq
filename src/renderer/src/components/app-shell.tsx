@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Tags,
   FileText,
+  CalendarClock,
   LayoutDashboard,
   Loader2,
   Lock,
@@ -28,6 +29,7 @@ import { cn } from '@/lib/utils'
 
 const nav = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
+  { to: '/forecast', label: 'Upcoming bills', icon: CalendarClock },
   { to: '/briefs', label: 'Monthly briefs', icon: FileText },
   { to: '/categories', label: 'Categories', icon: Tags },
   { to: '/privacy', label: 'Privacy', icon: ShieldCheck },
@@ -39,6 +41,7 @@ const titles: Record<string, string> = {
   '/chat': 'Chat',
   '/categories': 'Categories',
   '/briefs': 'Monthly briefs',
+  '/forecast': 'Upcoming bills',
   '/privacy': 'Privacy',
   '/settings': 'Settings'
 }
