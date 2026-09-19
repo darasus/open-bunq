@@ -203,6 +203,13 @@ function Overview({
             range={range}
             onRange={setRange}
           />
+          <div className="flex justify-end">
+            <Button variant="outline" asChild>
+              <Link to="/briefs" search={{ account: accountId, scope }}>
+                Review this month
+              </Link>
+            </Button>
+          </div>
           <StatsStrip
             months={monthly.data ?? []}
             recurring={recurring.data ?? []}

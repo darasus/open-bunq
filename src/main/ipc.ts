@@ -1,3 +1,4 @@
+import { listBriefs, getBrief, generateBrief, briefEvidence, deleteBrief } from './briefs'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { existsSync, rmSync } from 'fs'
 import { join } from 'path'
@@ -100,6 +101,12 @@ export async function syncWithBroadcast(): Promise<SyncResult | null> {
 }
 
 export function registerIpc(): void {
+  ipcMain.handle(IPC.briefs.list, () => listBriefs())
+  ipcMain.handle(IPC.briefs.get, (_event, id) => getBrief(id))
+  ipcMain.handle(IPC.briefs.generate, (_event, input) => generateBrief(input))
+  ipcMain.handle(IPC.briefs.evidence, (_event, input) => briefEvidence(input))
+  ipcMain.handle(IPC.briefs.delete, (_event, id) => deleteBrief(id))
+
   ipcMain.handle(IPC.app.getInfo, (): AppInfo => ({
     version: app.getVersion(),
     platform: process.platform,

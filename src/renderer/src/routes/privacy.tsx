@@ -28,6 +28,12 @@ const rows: { data: string; where: string; leaves: string }[] = [
     leaves:
       'Chat messages, account context and tool results; categorization sends counterparty names only'
   },
+  {
+    data: 'Monthly briefs and evidence',
+    where: 'Local SQLite file',
+    leaves:
+      'Generation sends period dates, merchant names, categories and calculated findings to the Chat & analysis provider; no IBANs, descriptions or raw transaction records'
+  },
   { data: 'AI provider key', where: 'OS keychain', leaves: 'Only to that provider' },
   { data: 'open-bunq server', where: 'Does not exist', leaves: '' }
 ]

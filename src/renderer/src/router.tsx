@@ -1,3 +1,4 @@
+import { BriefsPage } from './routes/briefs'
 import {
   createHashHistory,
   createRootRoute,
@@ -57,7 +58,21 @@ const categoriesRoute = createRoute({
   path: '/categories',
   component: CategoriesPage
 })
+const briefsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/briefs',
+  validateSearch: (search: Record<string, unknown>): OverviewSearch & { id?: number } => ({
+    id:
+      typeof search.id === 'number' && Number.isInteger(search.id) && search.id > 0
+        ? search.id
+        : undefined,
+    account: typeof search.account === 'number' ? search.account : undefined,
+    scope: search.scope === 'personal' || search.scope === 'business' ? search.scope : undefined
+  }),
+  component: BriefsPage
+})
 const routeTree = rootRoute.addChildren([
+  briefsRoute,
   overviewRoute,
   chatRoute,
   privacyRoute,
