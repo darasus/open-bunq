@@ -21,3 +21,7 @@ export const safeStorage = {
   encryptString: (value: string): Buffer => Buffer.from(`enc:${value}`, 'utf8'),
   decryptString: (buffer: Buffer): string => buffer.toString('utf8').replace(/^enc:/, '')
 }
+
+export const shell = {
+  openExternal: async (): Promise<void> => {}
+}

@@ -1,0 +1,62 @@
+name: Bug report
+description: Something in open-bunq doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Never paste a bunq API key, an AI provider key, or real financial data: balances, IBANs, transactions, screenshots of the Overview, or chat transcripts. Redact the numbers, or reproduce it with a Sandbox account.
+
+        Found a security or privacy problem? Don't open an issue. Report it privately instead, as described in [SECURITY.md](https://github.com/darasus/open-bunq/blob/main/SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to …
+        2. Click …
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in Settings, App, Updates.
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: account
+    attributes:
+      label: bunq environment
+      options:
+        - Production
+        - Sandbox
+        - Not connected
+  - type: input
+    id: ai
+    attributes:
+      label: AI provider and model, if it's about Chat, briefs or categorization
+      placeholder: OpenAI, gpt-5.6-luna
+  - type: textarea
+    id: errors
+    attributes:
+      label: Error messages
+      description: The exact text of any error. Check it holds no keys, IBANs or amounts first.
+      render: text

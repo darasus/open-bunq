@@ -8,11 +8,10 @@ import {
   isCategorizing,
   setCounterpartyCategory
 } from '../categories'
-import { deleteAllSecrets } from '../keychain'
+import { deleteAllSecrets, setSecret } from '../keychain'
 import { createCategoryRule } from '../category-review'
 import { setSetting } from '../settings'
 import { streamChat } from './chat'
-import { setProviderKey } from './models'
 
 const openaiKey = 'sk-openai-test-key-123456789'
 const anthropicKey = 'sk-ant-test-key-123456789'
@@ -75,10 +74,9 @@ beforeEach(() => {
   deleteAllSecrets()
   vi.stubEnv('OPENAI_API_KEY', '')
   vi.stubEnv('ANTHROPIC_API_KEY', '')
-  setProviderKey('openai', openaiKey)
-  setProviderKey('anthropic', anthropicKey)
-  setSetting('ai.model', 'gpt-5.6-luna')
-  setSetting('ai.categorizationModel', 'gpt-5.6-luna')
+  setSecret('ai.key.openai', openaiKey)
+  setSecret('ai.key.anthropic', anthropicKey)
+  setSetting('ai.provider', 'openai')
   fetchMock.mockReset().mockRejectedValue(new Error('Unexpected provider request'))
   globalThis.fetch = fetchMock
   seedAccount({ id: 1, name: 'Daily', balanceCents: 12300 })
@@ -108,7 +106,8 @@ describe('provider integration', () => {
     async (provider) => {
       seedMerchant('Mystery Merchant')
       const id = provider === 'openai' ? 'gpt-5.6-luna' : 'claude-haiku-4-5'
-      setSetting('ai.categorizationModel', id)
+      setSetting('ai.provider', provider)
+      setSetting(`ai.categorizationModel.${provider}`, id)
       fetchMock.mockResolvedValueOnce(
         (provider === 'openai' ? openaiObject : anthropicObject)([
           { name: 'Mystery Merchant', category: 'shopping' }
@@ -199,15 +198,14 @@ describe('provider integration', () => {
     expect(await aiCategorize()).toEqual({ categorized: 1, skipped: null })
   })
 
-  it.each(['gpt-5.6-luna', 'claude-haiku-4-5'])(
+  it.each(['openai', 'anthropic'] as const)(
     'makes no AI requests in local-only mode with %s',
-    async (id) => {
+    async (provider) => {
       seedMerchant('Merchant A')
-      setSetting('ai.model', id)
-      setSetting('ai.categorizationModel', id)
+      setSetting('ai.provider', provider)
       setSetting('ai.localOnly', 'true')
       expect(await aiCategorize()).toEqual({ categorized: 0, skipped: 'local-only mode' })
-      await expect(streamChat('blocked', [], vi.fn())).rejects.toThrow('Local-only mode')
+      await expect(streamChat('blocked', 'blocked', [], vi.fn())).rejects.toThrow('Local-only mode')
       expect(fetchMock).not.toHaveBeenCalled()
     }
   )
@@ -215,9 +213,11 @@ describe('provider integration', () => {
   it('requires the selected provider key rather than silently using another provider', async () => {
     seedMerchant('Merchant A')
     deleteAllSecrets()
-    setProviderKey('anthropic', anthropicKey)
+    setSecret('ai.key.anthropic', anthropicKey)
     expect(await aiCategorize()).toEqual({ categorized: 0, skipped: 'no API key' })
-    await expect(streamChat('missing-key', [], vi.fn())).rejects.toThrow('OpenAI API key')
+    await expect(streamChat('missing-key', 'missing-key', [], vi.fn())).rejects.toThrow(
+      'OpenAI API key'
+    )
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -249,6 +249,7 @@ describe('provider integration', () => {
       .mockResolvedValueOnce(openaiText())
     const events: ChatEvent[] = []
     await streamChat(
+      'luna-chat',
       'luna-chat',
       [{ id: 'user_1', role: 'user', parts: [{ type: 'text', text: 'What is my balance?' }] }],
       (event) => events.push(event)
@@ -282,7 +283,8 @@ describe('provider integration', () => {
   })
 
   it('continues streaming Claude chat with its own credentials', async () => {
-    setSetting('ai.model', 'claude-haiku-4-5')
+    setSetting('ai.provider', 'anthropic')
+    setSetting('ai.model.anthropic', 'claude-haiku-4-5')
     fetchMock.mockResolvedValueOnce(
       sse([
         {
@@ -313,6 +315,7 @@ describe('provider integration', () => {
     )
     const events: ChatEvent[] = []
     await streamChat(
+      'claude-chat',
       'claude-chat',
       [{ id: 'user_1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }],
       (event) => events.push(event)

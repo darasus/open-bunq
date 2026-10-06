@@ -5,8 +5,7 @@ import { CATEGORIES, CATEGORY_IDS, type CategoryId } from '../shared/categories'
 import { getDb } from './db'
 import { categoryRule, counterparty } from './db/schema'
 import { matchesCategoryRule } from './category-rules'
-import { modelConfig, selectedModel, getProviderKey } from './ai/models'
-import { getSetting } from './settings'
+import { modelConfig, resolveModel } from './ai/providers'
 
 /**
  * Categorisation happens in three layers, cheapest first:
@@ -473,9 +472,15 @@ export async function aiCategorize(
   limit = 2000
 ): Promise<{ categorized: number; skipped: string | null }> {
   if (running) return { categorized: 0, skipped: 'already running' }
-  if (getSetting('ai.localOnly') === 'true') return { categorized: 0, skipped: 'local-only mode' }
-  if (!getProviderKey(selectedModel('categorization').provider))
-    return { categorized: 0, skipped: 'no API key' }
+  const ready = resolveModel('categorization')
+  if (!ready.ok) {
+    const skipped = {
+      'local-only': 'local-only mode',
+      'no-key': 'no API key',
+      'no-model': 'no model'
+    }
+    return { categorized: 0, skipped: skipped[ready.reason] }
+  }
 
   running = true
   try {

@@ -24,12 +24,38 @@ export type UpdateCheck =
   | { status: 'available'; version: string }
   | { status: 'error'; message: string }
 
-export type SettingKey =
-  | 'bunq.backfillMonths'
-  | 'ai.model'
-  | 'ai.localOnly'
-  | 'ai.autoCategorize'
-  | 'ai.categorizationModel'
+/** Settings the renderer may read and write directly. AI provider settings have their own calls. */
+export type SettingKey = 'bunq.backfillMonths' | 'ai.localOnly' | 'ai.autoCategorize'
+
+export type AiProviderId = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'ollama'
+
+/** What a model is used for: answering in the chat and briefs, or naming merchant categories. */
+export type AiTask = 'chat' | 'categorization'
+
+export type ModelOption = { id: string; name: string; note?: string }
+
+export type AiProviderInfo = {
+  id: AiProviderId
+  name: string
+  description: string
+  /** Runs on this computer (Ollama): nothing leaves the machine, allowed in local-only mode. */
+  local: boolean
+  /** Whether a key is stored (always true for providers that need none). */
+  hasKey: boolean
+  needsKey: boolean
+  keyPlaceholder: string
+  /** Where to create a key, shown in Settings. */
+  keyUrl: string | null
+  /** Curated picks shown before the live list loads. */
+  suggested: ModelOption[]
+  /** The chat and briefs model chosen for this provider, if any. */
+  model: string | null
+  /** The categorization model for this provider, if any. */
+  categorizationModel: string | null
+}
+
+/** Why an AI task cannot run right now, if it cannot. */
+export type AiBlockedReason = 'local-only' | 'no-key' | 'no-model' | null
 
 export type BunqEnvironment = 'sandbox' | 'production'
 
@@ -174,17 +200,20 @@ export type ChatEvent =
 
 export type ChatSummary = { id: string; title: string; createdAt: number; updatedAt: number }
 
-export type AiProvider = 'openai' | 'anthropic'
-export type AiModel = { id: string; provider: AiProvider; name: string; note: string }
-
 export type AiStatus = {
-  hasKey: boolean
-  model: string
-  categorizationModel: string
-  categorizationHasKey: boolean
+  provider: AiProviderId
+  providers: AiProviderInfo[]
+  /** The model chat and briefs will use: the selected provider's model. */
+  model: string | null
+  /** The model categorization will use with the selected provider. */
+  categorizationModel: string | null
   localOnly: boolean
-  models: AiModel[]
-  providers: { id: AiProvider; name: string; hasKey: boolean; hasStoredKey: boolean }[]
+  /** Base URL of the local Ollama server. Always a loopback address. */
+  ollamaUrl: string
+  /** Why chat and briefs cannot run, if they cannot. */
+  blocked: AiBlockedReason
+  /** Why categorization cannot run, if it cannot. */
+  categorizationBlocked: AiBlockedReason
 }
 
 export type OpenBunqApi = {
@@ -237,21 +266,37 @@ export type OpenBunqApi = {
   }
   ai: {
     getStatus(): Promise<AiStatus>
-    /** Stores the provider key in the OS keychain. */
-    setKey(input: { provider: AiProvider; key: string }): Promise<void>
-    clearKey(provider: AiProvider): Promise<void>
+    /** Selects the provider AI features use. Only its host stays on the network allow-list. */
+    setProvider(provider: AiProviderId): Promise<void>
+    /** Stores a provider key in the OS keychain. */
+    setKey(input: { provider: AiProviderId; key: string }): Promise<void>
+    clearKey(provider: AiProviderId): Promise<void>
+    setModel(input: { provider: AiProviderId; task: AiTask; model: string }): Promise<void>
+    /** Must be http(s) on localhost, 127.0.0.1 or ::1. */
+    setOllamaUrl(url: string): Promise<void>
+    /** Models available to the selected provider, fetched live with its key. */
+    listModels(): Promise<ModelOption[]>
   }
   chat: {
-    /** Starts a turn. Resolves when the stream has finished (or failed). */
+    /**
+     * Starts a turn. Main saves the thread before streaming and again when the reply ends,
+     * so leaving the page loses nothing. Resolves when the stream has finished (or failed).
+     */
     start(input: { requestId: string; chatId: string; messages: unknown[] }): Promise<void>
+    /**
+     * Follows a reply that is still being written, e.g. after navigating away and back.
+     * Replays what was streamed so far as events for `requestId`. False when none is running.
+     */
+    attach(input: { requestId: string; chatId: string }): Promise<boolean>
     abort(requestId: string): Promise<void>
     onEvent(requestId: string, listener: (event: ChatEvent) => void): () => void
   }
   chats: {
     list(): Promise<ChatSummary[]>
     get(id: string): Promise<{ id: string; title: string; messages: unknown[] } | null>
-    save(input: { id: string; title: string; messages: unknown[] }): Promise<void>
     delete(id: string): Promise<void>
+    /** Fires whenever main saves or deletes a chat. */
+    onChanged(listener: () => void): () => void
   }
   categories: {
     reviewList(query: CategoryReviewQuery): Promise<{ rows: CategoryReviewRow[]; total: number }>
@@ -321,19 +366,24 @@ export const IPC = {
   },
   ai: {
     getStatus: 'ai:getStatus',
+    setProvider: 'ai:setProvider',
     setKey: 'ai:setKey',
-    clearKey: 'ai:clearKey'
+    clearKey: 'ai:clearKey',
+    setModel: 'ai:setModel',
+    setOllamaUrl: 'ai:setOllamaUrl',
+    listModels: 'ai:listModels'
   },
   chat: {
     start: 'chat:start',
+    attach: 'chat:attach',
     abort: 'chat:abort',
     event: 'chat:event'
   },
   chats: {
     list: 'chats:list',
     get: 'chats:get',
-    save: 'chats:save',
-    delete: 'chats:delete'
+    delete: 'chats:delete',
+    changed: 'chats:changed'
   },
   categories: {
     reviewList: 'categories:reviewList',

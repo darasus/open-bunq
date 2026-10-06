@@ -8,9 +8,8 @@ import {
   getBrief,
   listBriefs
 } from './briefs'
-import { setProviderKey } from './ai/models'
 import { setSetting } from './settings'
-import { deleteAllSecrets } from './keychain'
+import { deleteAllSecrets, setSecret } from './keychain'
 import { setCounterpartyCategory } from './categories'
 import { wipeFinancialData } from './bunq/sync'
 
@@ -52,9 +51,10 @@ beforeEach(() => {
   vi.setSystemTime(now)
   vi.stubEnv('OPENAI_API_KEY', '')
   vi.stubEnv('ANTHROPIC_API_KEY', '')
-  setProviderKey('openai', 'sk-openai-testing-key-1234567')
-  setSetting('ai.model', 'gpt-5.6-luna')
-  setSetting('ai.categorizationModel', 'claude-haiku-4-5')
+  setSecret('ai.key.openai', 'sk-openai-testing-key-1234567')
+  setSetting('ai.provider', 'openai')
+  setSetting('ai.model.openai', 'gpt-5.6-luna')
+  setSetting('ai.categorizationModel.openai', 'gpt-5.6-luna')
   seedAccount({ id: 1, name: 'PRIVATE ACCOUNT', backfillDone: true, lastSyncedAt: now.getTime() })
   seedTransaction({
     id: 987654,
@@ -104,8 +104,9 @@ describe('saved financial briefs', () => {
     expect(listBriefs()).toHaveLength(1)
   })
   it('honors the selected Anthropic analysis provider', async () => {
-    setProviderKey('anthropic', 'sk-ant-testing-key-1234567')
-    setSetting('ai.model', 'claude-haiku-4-5')
+    setSecret('ai.key.anthropic', 'sk-ant-testing-key-1234567')
+    setSetting('ai.provider', 'anthropic')
+    setSetting('ai.model.anthropic', 'claude-haiku-4-5')
     fetchMock.mockImplementationOnce(async () =>
       Response.json({
         id: 'msg_1',
@@ -156,7 +157,7 @@ describe('saved financial briefs', () => {
     setSetting('ai.localOnly', 'false')
     deleteAllSecrets()
     await expect(generateBrief(input)).rejects.toThrow('API key')
-    setProviderKey('openai', 'sk-openai-testing-key-1234567')
+    setSecret('ai.key.openai', 'sk-openai-testing-key-1234567')
     await expect(generateBrief({ month: '2025-01', scope: {} })).rejects.toThrow('No transactions')
     expect(fetchMock).not.toHaveBeenCalled()
   })

@@ -3,8 +3,9 @@ import { autoUpdater } from 'electron-updater'
 
 /**
  * Updates come from GitHub Releases (see electron-builder.yml `publish`). electron-updater
- * only checks; nothing installs without the user quitting. Disabled in development and
- * on unsigned macOS builds, where the OS would refuse to apply an update anyway.
+ * only checks; nothing installs without the user quitting. Disabled in development builds.
+ * On macOS only a signed build can install an update; an unsigned one finds it but macOS
+ * refuses to apply it.
  */
 let configured = false
 
