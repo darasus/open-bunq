@@ -214,7 +214,7 @@ function Overview({
             {/* Keyed so each screen mounts fresh and plays its entrance. */}
             <div key={tab}>
               {tab === 'transactions' ? (
-                <div className="pt-4">
+                <div className="pt-2">
                   <Ledger
                     rows={rows}
                     total={transactions.total}
