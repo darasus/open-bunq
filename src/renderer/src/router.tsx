@@ -19,12 +19,17 @@ const rootRoute = createRootRoute({ component: AppShell })
 /** Account scope lives in the URL so the sidebar and the overview agree on it. */
 export type OverviewSearch = { account?: number; scope?: 'personal' | 'business' }
 
+export const OVERVIEW_TABS = ['transactions', 'spending', 'recurring', 'insights'] as const
+export type OverviewTab = (typeof OVERVIEW_TABS)[number]
+
 const overviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  validateSearch: (search: Record<string, unknown>): OverviewSearch => ({
+  // The open tab lives in the URL too, so leaving and coming back keeps your place.
+  validateSearch: (search: Record<string, unknown>): OverviewSearch & { tab?: OverviewTab } => ({
     account: typeof search.account === 'number' ? search.account : undefined,
-    scope: search.scope === 'personal' || search.scope === 'business' ? search.scope : undefined
+    scope: search.scope === 'personal' || search.scope === 'business' ? search.scope : undefined,
+    tab: OVERVIEW_TABS.includes(search.tab as OverviewTab) ? (search.tab as OverviewTab) : undefined
   }),
   component: OverviewPage
 })
@@ -48,9 +53,15 @@ const privacyRoute = createRoute({
   path: '/privacy',
   component: PrivacyPage
 })
+export const SETTINGS_TABS = ['connection', 'ai', 'app'] as const
+export type SettingsTab = (typeof SETTINGS_TABS)[number]
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
+  validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => ({
+    tab: SETTINGS_TABS.includes(search.tab as SettingsTab) ? (search.tab as SettingsTab) : undefined
+  }),
   component: SettingsPage
 })
 

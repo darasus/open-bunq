@@ -357,8 +357,7 @@ export function CategoriesPage(): React.JSX.Element {
                 disabled={
                   categorize.isPending ||
                   status.data?.running ||
-                  !ai.data?.categorizationHasKey ||
-                  ai.data?.localOnly
+                  ai.data?.categorizationBlocked !== null
                 }
               >
                 <Sparkles className="size-4" />
@@ -369,11 +368,11 @@ export function CategoriesPage(): React.JSX.Element {
             </div>
           ) : null}
         </div>
-        {view !== 'rules' && (ai.data?.localOnly || (ai.data && !ai.data.categorizationHasKey)) ? (
+        {view !== 'rules' && ai.data && ai.data.categorizationBlocked !== null ? (
           <p className="text-xs text-muted-foreground">
-            {ai.data.localOnly
+            {ai.data.categorizationBlocked === 'local-only'
               ? 'Local-only mode is on. Review and saved rules still work offline.'
-              : 'Add a key for your categorization model in Settings to get AI suggestions. Review and rules work offline.'}
+              : 'Set up an AI provider and categorization model in Settings to get AI suggestions. Review and rules work offline.'}
           </p>
         ) : null}
         {error ? (

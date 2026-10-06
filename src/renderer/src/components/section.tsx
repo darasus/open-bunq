@@ -33,38 +33,6 @@ export function Section({
   )
 }
 
-/** A titled settings block: label column on the left, controls on the right, hairline between blocks. */
-export function SettingsGroup({
-  title,
-  description,
-  children,
-  tone
-}: {
-  title: string
-  description?: React.ReactNode
-  children: React.ReactNode
-  tone?: 'destructive'
-}): React.JSX.Element {
-  return (
-    <section className="grid gap-x-10 gap-y-3 border-t border-border/60 py-6 first:border-t-0 first:pt-0 md:grid-cols-[200px_minmax(0,1fr)]">
-      <div>
-        <h2
-          className={cn(
-            'text-[13px] font-medium tracking-tight',
-            tone === 'destructive' && 'text-destructive'
-          )}
-        >
-          {title}
-        </h2>
-        {description ? (
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>
-        ) : null}
-      </div>
-      <div className="min-w-0">{children}</div>
-    </section>
-  )
-}
-
 /** Scrollable page body for the simple routes (settings, privacy). */
 export function Page({
   children,

@@ -163,9 +163,12 @@ function BriefPage({
     }
   })
   const data = report.data
-  const ready = ai.data?.hasKey && !ai.data.localOnly
+  const ready = ai.data?.blocked === null
+  const provider = ai.data?.providers.find((p) => p.id === ai.data?.provider)
   const selectedModel =
-    ai.data?.models.find((m) => m.id === ai.data.model)?.name ?? 'your analysis model'
+    provider?.suggested.find((m) => m.id === ai.data?.model)?.name ??
+    ai.data?.model ??
+    'your analysis model'
   const input: BriefInput = {
     month,
     scope: scopeValue.startsWith('account:')
@@ -277,11 +280,11 @@ function BriefPage({
         )}
         {ai.data && !ready && (
           <p className="text-sm text-muted-foreground">
-            {ai.data?.localOnly
-              ? 'Local-only mode is on.'
-              : 'Configure your Chat & analysis model and API key.'}{' '}
+            {ai.data.blocked === 'local-only'
+              ? `Local-only mode is on, and ${provider?.name ?? 'your provider'} runs in the cloud.`
+              : 'Configure your AI provider and Chat & analysis model.'}{' '}
             You can still read saved briefs.{' '}
-            <Link to="/settings" className="underline">
+            <Link to="/settings" search={{ tab: 'ai' }} className="underline">
               Open Settings
             </Link>
           </p>

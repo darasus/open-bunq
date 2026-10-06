@@ -1,53 +1,187 @@
 import { useQuery } from '@tanstack/react-query'
+import {
+  AppWindow,
+  ArrowUpRight,
+  Ban,
+  Code,
+  Database,
+  Download,
+  FileText,
+  Globe,
+  HardDrive,
+  KeyRound,
+  Lock,
+  MessageSquare,
+  ScanEye,
+  ServerOff,
+  ShieldCheck,
+  Sparkles,
+  Tags,
+  Trash2,
+  TriangleAlert,
+  WifiOff
+} from 'lucide-react'
 import { WipeEverythingButton } from '@/components/danger-zone'
 import { Page, Section } from '@/components/section'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
-const rows: { data: string; where: string; leaves: string }[] = [
+type Leaves = { tone: 'never' | 'scoped' | 'none'; text: string }
+
+const STORED: { icon: typeof KeyRound; data: string; where: string; leaves: Leaves }[] = [
   {
-    data: 'bunq API key',
-    where: 'OS keychain (macOS Keychain / Windows DPAPI)',
-    leaves: 'Only to bunq, inside signed session requests'
+    icon: KeyRound,
+    data: 'bunq API key and session token',
+    where: 'OS keychain',
+    leaves: { tone: 'scoped', text: 'Only to bunq, in signed requests' }
   },
-  { data: 'RSA signing key', where: 'OS keychain', leaves: 'Never' },
-  { data: 'bunq session token', where: 'Memory and OS keychain', leaves: 'Only to bunq' },
   {
+    icon: Lock,
+    data: 'RSA signing key',
+    where: 'OS keychain',
+    leaves: { tone: 'never', text: 'Never' }
+  },
+  {
+    icon: Database,
     data: 'Accounts, balances, transactions',
     where: 'Local SQLite file',
-    leaves:
-      'Account context and data returned by chat tools are sent to your selected chat provider'
+    leaves: { tone: 'scoped', text: 'Only tool results you see, to your provider' }
   },
   {
+    icon: MessageSquare,
     data: 'Chat history',
     where: 'Local SQLite file',
-    leaves: 'Messages in the current conversation are sent to your selected chat provider'
+    leaves: { tone: 'scoped', text: 'The open conversation, to your provider' }
   },
   {
+    icon: ScanEye,
     data: 'What the AI sees',
-    where: 'Shown to you per question',
-    leaves:
-      'Chat messages, account context and tool results; categorization sends counterparty names only'
+    where: 'Shown to you on every answer',
+    leaves: { tone: 'scoped', text: 'Only that answer’s tool results, to your provider' }
   },
   {
+    icon: FileText,
     data: 'Monthly briefs and evidence',
     where: 'Local SQLite file',
-    leaves:
-      'Generation sends period dates, merchant names, categories and calculated findings to the Chat & analysis provider; no IBANs, descriptions or raw transaction records'
+    leaves: { tone: 'scoped', text: 'Merchants, categories and findings, never IBANs' }
   },
-  { data: 'AI provider key', where: 'OS keychain', leaves: 'Only to that provider' },
-  { data: 'open-bunq server', where: 'Does not exist', leaves: '' }
+  {
+    icon: Tags,
+    data: 'Categorization',
+    where: 'Runs after each sync',
+    leaves: { tone: 'scoped', text: 'Counterparty names only, to your provider' }
+  },
+  {
+    icon: Sparkles,
+    data: 'AI provider keys',
+    where: 'OS keychain',
+    leaves: { tone: 'scoped', text: 'Only to that provider' }
+  },
+  {
+    icon: ServerOff,
+    data: 'An open-bunq server',
+    where: 'Does not exist',
+    leaves: { tone: 'none', text: 'Nothing to send to' }
+  }
 ]
 
-function List({ items }: { items: React.ReactNode[] }): React.JSX.Element {
+const ENFORCED: { icon: typeof KeyRound; title: string; detail: string }[] = [
+  {
+    icon: Globe,
+    title: 'Network allow-list',
+    detail: 'Every request to a host not listed above is refused before it leaves the app.'
+  },
+  {
+    icon: Ban,
+    title: 'Read-only by design',
+    detail: 'The app reads accounts and payments. No code can make a payment or move money.'
+  },
+  {
+    icon: AppWindow,
+    title: 'Sandboxed window',
+    detail: 'The UI has no Node access and is blocked from the network entirely.'
+  },
+  {
+    icon: ScanEye,
+    title: 'Nothing hidden from you',
+    detail: 'Each chat answer shows the exact data that was sent to the AI.'
+  },
+  {
+    icon: WifiOff,
+    title: 'Local-only mode',
+    detail: 'Blocks every cloud AI call. The overview, forecasts and Ollama keep working.'
+  },
+  {
+    icon: Trash2,
+    title: 'Wipe in one click',
+    detail: 'Deletes the database, every keychain entry, briefs and all chats.'
+  }
+]
+
+const LIMITS = [
+  'bunq requires wildcard IP permissions for a laptop that roams, so the API key works from any IP.',
+  'Sync only happens while the app is open. Nothing runs for you in the cloud.',
+  'Categorization sends counterparty names to your AI provider unless local-only mode is on or you use Ollama.',
+  'The AI explains your data. It is not a licensed adviser and does not recommend financial products.'
+]
+
+const HOST_GROUPS: { label: string; icon: typeof KeyRound; match: (host: string) => boolean }[] = [
+  { label: 'bunq', icon: Database, match: (h) => h.endsWith('bunq.com') },
+  {
+    label: 'AI provider',
+    icon: Sparkles,
+    match: (h) =>
+      !h.endsWith('bunq.com') && !h.endsWith('github.com') && !h.endsWith('githubusercontent.com')
+  },
+  {
+    label: 'Updates',
+    icon: Download,
+    match: (h) => h.endsWith('github.com') || h.endsWith('githubusercontent.com')
+  }
+]
+
+function PromiseCard({
+  icon: Icon,
+  title,
+  detail
+}: {
+  icon: typeof KeyRound
+  title: string
+  detail: string
+}): React.JSX.Element {
   return (
-    <ul className="space-y-2 text-xs leading-relaxed text-muted-foreground">
-      {items.map((item, i) => (
-        <li key={i} className="flex gap-2.5">
-          <span className="mt-[7px] size-1 shrink-0 rounded-full bg-muted-foreground/50" />
-          <span>{item}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="flex gap-3 rounded-lg border border-border/60 bg-accent/30 px-4 py-3.5">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-positive/10 text-positive">
+        <Icon className="size-4" strokeWidth={1.75} />
+      </span>
+      <div className="min-w-0">
+        <div className="text-[13px] font-medium">{title}</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">{detail}</div>
+      </div>
+    </div>
+  )
+}
+
+function LeavesBadge({ leaves }: { leaves: Leaves }): React.JSX.Element {
+  return (
+    <span
+      className={cn(
+        'inline-flex h-5 items-center gap-1.5 rounded px-1.5 text-[11px] font-medium',
+        leaves.tone === 'never' && 'bg-positive/10 text-positive',
+        leaves.tone === 'scoped' && 'bg-blue/10 text-blue',
+        leaves.tone === 'none' && 'bg-accent text-muted-foreground'
+      )}
+    >
+      <span
+        className={cn(
+          'size-1.5 rounded-full',
+          leaves.tone === 'never' && 'bg-positive',
+          leaves.tone === 'scoped' && 'bg-blue',
+          leaves.tone === 'none' && 'bg-muted-foreground/60'
+        )}
+      />
+      {leaves.text}
+    </span>
   )
 }
 
@@ -56,80 +190,163 @@ export function PrivacyPage(): React.JSX.Element {
     queryKey: ['allowed-hosts'],
     queryFn: () => window.openbunq.app.allowedHosts()
   })
+  const ai = useQuery({ queryKey: ['ai-status'], queryFn: () => window.openbunq.ai.getStatus() })
+  const localOnly = ai.data?.localOnly === true
+
   return (
     <Page>
-      <div className="mx-auto flex max-w-[1180px] flex-col gap-8 animate-fade-up">
-        <p className="max-w-xl text-sm text-muted-foreground">
-          open-bunq has no server. Your data is stored locally; AI features send the context
-          described below directly to your selected provider.
-        </p>
+      <div className="flex w-full flex-col gap-10 animate-fade-up">
+        <header className="flex flex-col gap-5">
+          <div>
+            <h2 className="text-[22px] leading-tight font-semibold tracking-tight">
+              Your data stays on this computer.
+            </h2>
+            <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+              open-bunq has no server. It talks to bunq and, if you use AI features, to the one AI
+              provider you pick. Pick Ollama and even the chat stays on this computer.
+            </p>
+          </div>
+          <div className="grid gap-3 lg:grid-cols-3">
+            <PromiseCard
+              icon={ServerOff}
+              title="No server"
+              detail="There is no account, no backend and no analytics."
+            />
+            <PromiseCard
+              icon={Lock}
+              title="Keys in your keychain"
+              detail="Encrypted by macOS Keychain or Windows DPAPI."
+            />
+            <PromiseCard
+              icon={HardDrive}
+              title="Data in one local file"
+              detail="Transactions, briefs and chats live in a SQLite file you can delete."
+            />
+          </div>
+        </header>
 
         <Section title="What is stored where" bodyClassName="pt-0">
-          <div className="grid grid-cols-[minmax(160px,1fr)_minmax(200px,1.2fr)_minmax(0,1.6fr)] text-xs">
-            <div className="eyebrow contents text-[10.5px] text-muted-foreground/70">
-              <span className="h-8 content-center border-b border-border/60">Data</span>
-              <span className="h-8 content-center border-b border-border/60">Where it lives</span>
-              <span className="h-8 content-center border-b border-border/60">
-                Leaves this computer?
-              </span>
-            </div>
-            {rows.map((r) => (
-              <div key={r.data} className="contents">
-                <span className="content-center border-b border-border/60 py-2 pr-3 font-medium">
-                  {r.data}
+          <div className="text-xs">
+            {STORED.map((r) => (
+              <div
+                key={r.data}
+                className="grid grid-cols-[minmax(220px,1.3fr)_minmax(160px,1fr)_minmax(0,1.4fr)] items-center gap-4 border-b border-border/40 py-2.5 last:border-b-0"
+              >
+                <span className="flex min-w-0 items-center gap-2.5 font-medium">
+                  <r.icon className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                  <span className="truncate">{r.data}</span>
                 </span>
-                <span className="content-center border-b border-border/60 py-2 pr-3 text-muted-foreground">
-                  {r.where}
-                </span>
-                <span className="content-center border-b border-border/60 py-2 text-muted-foreground">
-                  {r.leaves || '—'}
+                <span className="text-muted-foreground">{r.where}</span>
+                <span>
+                  <LeavesBadge leaves={r.leaves} />
                 </span>
               </div>
             ))}
           </div>
         </Section>
 
-        <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
-          <Section title="Enforced, not just promised" subtitle="Hard limits in the process">
-            <List
-              items={[
-                <>
-                  The app can only reach these hosts; every other request is refused before it
-                  leaves:{' '}
-                  <code className="select-text rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
-                    {(hosts.data ?? []).join(', ')}
-                  </code>
-                  . The OpenAI and Anthropic hosts are blocked too while local-only mode is on.
-                </>,
-                'The window that renders this UI is sandboxed and blocked from the network entirely.',
-                'Every chat tool call shows the exact data that was sent to the AI, before you read the answer.',
-                'Local-only mode turns off all AI calls. The dashboard keeps working offline.',
-                'Wipe everything deletes the database and the keychain entries in one click.',
-                'The code is open source. Watch outbound connections yourself with Little Snitch or lsof.'
-              ]}
-            />
-          </Section>
-          <Section title="Honest limits" subtitle="What this app cannot promise">
-            <List
-              items={[
-                'bunq requires wildcard IP permissions for a laptop that moves between networks, so your API key works from any IP.',
-                'Sync only happens while the app is open. There is nothing running for you in the cloud.',
-                'Categorisation sends counterparty names, never amounts or IBANs, to the AI unless local-only mode is on.'
-              ]}
-            />
-          </Section>
-        </div>
+        <Section
+          title="Where the app can connect"
+          subtitle="Every other host is refused before the request leaves"
+          bodyClassName="pt-4"
+        >
+          <div className="grid gap-3 lg:grid-cols-3">
+            {HOST_GROUPS.map((g) => {
+              const list = (hosts.data ?? []).filter(g.match)
+              // A local provider (Ollama) is listed as its loopback origin and is never blocked.
+              const blocked =
+                g.label === 'AI provider' && localOnly && !list.some((h) => h.startsWith('http'))
+              return (
+                <div key={g.label} className="rounded-lg border border-border/60 px-4 py-3">
+                  <div className="flex items-center gap-2 text-[13px] font-medium">
+                    <g.icon className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+                    {g.label}
+                    {g.label === 'AI provider' && !list.some((h) => h.startsWith('http://')) ? (
+                      <span
+                        className={cn(
+                          'ml-auto rounded px-1.5 py-0.5 text-[10.5px] font-medium',
+                          blocked ? 'bg-warning/10 text-warning' : 'bg-accent text-muted-foreground'
+                        )}
+                      >
+                        {blocked ? 'Blocked: local-only' : 'Off in local-only mode'}
+                      </span>
+                    ) : null}
+                  </div>
+                  <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                    {list.map((host) => (
+                      <li
+                        key={host}
+                        className={cn(
+                          'rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] text-foreground/85 select-text',
+                          blocked && 'text-muted-foreground line-through'
+                        )}
+                      >
+                        {host}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            })}
+          </div>
+        </Section>
 
-        <div className="flex flex-wrap items-start gap-6 border-t border-border/60 pt-6">
-          <WipeEverythingButton />
+        <Section title="Enforced in code" subtitle="Not just promised" bodyClassName="pt-4">
+          <div className="grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
+            {ENFORCED.map((e) => (
+              <div key={e.title} className="flex gap-3">
+                <e.icon
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                  strokeWidth={1.75}
+                />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium">{e.title}</div>
+                  <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                    {e.detail}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Section>
+
+        <section className="rounded-lg border border-warning/20 bg-warning/[0.04] px-5 py-4">
+          <h2 className="flex items-center gap-2 text-[13px] font-medium">
+            <TriangleAlert className="size-4 text-warning" strokeWidth={1.75} />
+            Honest limits
+          </h2>
+          <ul className="mt-2.5 grid gap-x-8 gap-y-1.5 text-xs leading-relaxed text-muted-foreground lg:grid-cols-2">
+            {LIMITS.map((l) => (
+              <li key={l} className="flex gap-2.5">
+                <span className="mt-[7px] size-1 shrink-0 rounded-full bg-muted-foreground/50" />
+                {l}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <footer className="flex flex-wrap items-center gap-4 border-t border-border/60 pt-6">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-[13px] font-medium">
+              <ShieldCheck className="size-4 text-positive" strokeWidth={1.75} />
+              Check it yourself
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              The code is open source. Watch outbound connections with Little Snitch or lsof, or
+              remove every trace of the app from this computer.
+            </p>
+          </div>
           <Button
             variant="outline"
             size="sm"
             onClick={() => window.openbunq.app.openExternal('https://github.com/darasus/open-bunq')}
           >
-            Read the source on GitHub
+            <Code className="size-4" />
+            Source on GitHub
+            <ArrowUpRight className="size-3.5 opacity-60" />
           </Button>
-        </div>
+          <WipeEverythingButton hint={false} />
+        </footer>
       </div>
     </Page>
   )

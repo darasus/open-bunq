@@ -1,9 +1,19 @@
+import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 
 export const chatsKey = ['chats'] as const
 
 export function useChats(enabled = true) {
+  const queryClient = useQueryClient()
+  // Main writes chats (on send and when a reply ends), so follow its change events.
+  useEffect(
+    () =>
+      window.openbunq.chats.onChanged(() => {
+        void queryClient.invalidateQueries({ queryKey: chatsKey })
+      }),
+    [queryClient]
+  )
   return useQuery({
     queryKey: chatsKey,
     queryFn: () => window.openbunq.chats.list(),

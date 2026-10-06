@@ -1,19 +1,43 @@
 import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { SettingsGroup } from '@/components/section'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { SettingsRow } from '@/components/settings'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/format'
 
-export function UpdatesSection({ version }: { version: string }): React.JSX.Element {
+/** One settings row: the running version, and a manual check against GitHub Releases. */
+export function UpdatesRow({ version }: { version: string }): React.JSX.Element {
   const check = useMutation({ mutationFn: () => window.openbunq.app.checkForUpdates() })
   const result = check.data
+  const failed = result?.status === 'error' || check.isError
+
+  const description = failed ? (
+    <span className="text-destructive">
+      {result?.status === 'error' ? result.message : errorMessage(check.error)}
+    </span>
+  ) : result?.status === 'up-to-date' ? (
+    'You are on the latest version.'
+  ) : result?.status === 'available' ? (
+    `Version ${result.version} is downloaded and ready.`
+  ) : result?.status === 'disabled' ? (
+    `Not available: ${result.reason}.`
+  ) : (
+    'Updates come from GitHub Releases, only when you ask.'
+  )
+
   return (
-    <SettingsGroup
-      title="Updates"
-      description={`open-bunq ${version || '…'}. Updates are fetched from GitHub Releases only when you ask.`}
+    <SettingsRow
+      label={
+        <>
+          Version <span className="num font-normal text-muted-foreground">{version || '…'}</span>
+        </>
+      }
+      description={description}
     >
-      <div className="flex items-center gap-3">
+      {result?.status === 'available' ? (
+        <Button size="sm" onClick={() => window.openbunq.app.installUpdate()}>
+          Restart to install
+        </Button>
+      ) : (
         <Button
           size="sm"
           variant="outline"
@@ -23,25 +47,7 @@ export function UpdatesSection({ version }: { version: string }): React.JSX.Elem
           {check.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
           Check for updates
         </Button>
-        {result?.status === 'available' ? (
-          <Button size="sm" onClick={() => window.openbunq.app.installUpdate()}>
-            Restart to install {result.version}
-          </Button>
-        ) : null}
-        {result?.status === 'up-to-date' ? (
-          <span className="text-xs text-muted-foreground">You are on the latest version.</span>
-        ) : null}
-        {result?.status === 'disabled' ? (
-          <span className="text-xs text-muted-foreground">Not available: {result.reason}.</span>
-        ) : null}
-      </div>
-      {result?.status === 'error' || check.error ? (
-        <Alert variant="destructive" className="mt-3">
-          <AlertDescription>
-            {result?.status === 'error' ? result.message : errorMessage(check.error)}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-    </SettingsGroup>
+      )}
+    </SettingsRow>
   )
 }
