@@ -1,72 +1,86 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { FolderOpen, Plug, Sparkles, SlidersHorizontal } from 'lucide-react'
 import { AiSettingsCard } from '@/components/ai-settings-card'
 import { ConnectBunqCard } from '@/components/connect-bunq-card'
 import { WipeEverythingButton } from '@/components/danger-zone'
-import { Page, SettingsGroup } from '@/components/section'
-import { UpdatesSection } from '@/components/updates-card'
+import { Page } from '@/components/section'
+import { SettingsCard, SettingsHeader, SettingsRow } from '@/components/settings'
+import { UpdatesRows } from '@/components/updates-card'
 import { Button } from '@/components/ui/button'
+import type { SettingsTab } from '../router'
 
-const TABS = [
-  { id: 'connection', label: 'Connection' },
-  { id: 'ai', label: 'AI' },
-  { id: 'app', label: 'App' }
-] as const
-type Tab = (typeof TABS)[number]['id']
+const TABS: { id: SettingsTab; label: string; icon: typeof Plug }[] = [
+  { id: 'connection', label: 'bunq', icon: Plug },
+  { id: 'ai', label: 'AI', icon: Sparkles },
+  { id: 'app', label: 'App', icon: SlidersHorizontal }
+]
 
 export function SettingsPage(): React.JSX.Element {
-  const [tab, setTab] = useState<Tab>('connection')
-  const info = useQuery({ queryKey: ['app-info'], queryFn: () => window.openbunq.app.getInfo() })
+  const { tab = 'connection' } = useSearch({ from: '/settings' })
+  const navigate = useNavigate()
 
   return (
     <div className="flex min-h-0 flex-1">
-      <nav className="w-44 shrink-0 space-y-px border-r border-border/60 px-2 pt-4">
+      <nav className="w-52 shrink-0 space-y-px border-r border-border/60 px-2 pt-4">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             data-active={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className="flex h-7 w-full items-center rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[active=true]:bg-accent data-[active=true]:text-foreground"
+            onClick={() => void navigate({ to: '/settings', search: { tab: t.id } })}
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[active=true]:bg-accent data-[active=true]:text-foreground"
           >
+            <t.icon className="size-[15px]" strokeWidth={1.75} />
             {t.label}
           </button>
         ))}
       </nav>
       <Page className="animate-fade-in" key={tab}>
-        <div className="max-w-3xl">
+        <div className="w-full pb-4">
           {tab === 'connection' ? <ConnectBunqCard /> : null}
           {tab === 'ai' ? <AiSettingsCard /> : null}
-          {tab === 'app' ? (
-            <>
-              <SettingsGroup
-                title="Storage"
-                description="All data is stored in a single SQLite file on this computer. Delete the file to remove everything."
-              >
-                <code className="block select-text rounded-md border border-border/60 bg-muted/40 px-3 py-2 font-mono text-[11px] text-muted-foreground">
-                  {info.data?.dbPath ?? '…'}
-                </code>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-3"
-                  onClick={() => window.openbunq.app.openDataDir()}
-                >
-                  Reveal data folder
-                </Button>
-              </SettingsGroup>
-              <UpdatesSection version={info.data?.version ?? ''} />
-              <SettingsGroup
-                title="Danger zone"
-                description="This cannot be undone from inside the app."
-                tone="destructive"
-              >
-                <WipeEverythingButton />
-              </SettingsGroup>
-            </>
-          ) : null}
+          {tab === 'app' ? <AppSettings /> : null}
         </div>
       </Page>
     </div>
+  )
+}
+
+function AppSettings(): React.JSX.Element {
+  const info = useQuery({ queryKey: ['app-info'], queryFn: () => window.openbunq.app.getInfo() })
+  return (
+    <>
+      <SettingsHeader
+        title="App"
+        description="Where your data lives, updates, and how to remove everything."
+      />
+      <SettingsCard title="Storage">
+        <SettingsRow
+          label="Database"
+          description={
+            <code className="font-mono text-[11px] break-all select-text">
+              {info.data?.dbPath ?? '…'}
+            </code>
+          }
+        >
+          <Button variant="outline" size="sm" onClick={() => window.openbunq.app.openDataDir()}>
+            <FolderOpen className="size-3.5" />
+            Reveal in folder
+          </Button>
+        </SettingsRow>
+      </SettingsCard>
+      <SettingsCard title="Updates">
+        <UpdatesRows version={info.data?.version ?? ''} />
+      </SettingsCard>
+      <SettingsCard title="Danger zone" tone="destructive">
+        <SettingsRow
+          label="Wipe everything"
+          description="Removes the bunq keys, the AI keys, all synced data and every chat from this computer, then restarts the app. You will be asked to confirm."
+        >
+          <WipeEverythingButton hint={false} />
+        </SettingsRow>
+      </SettingsCard>
+    </>
   )
 }

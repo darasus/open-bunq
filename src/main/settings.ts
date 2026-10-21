@@ -1,14 +1,28 @@
 import { eq } from 'drizzle-orm'
 import { getDb } from './db'
 import { setting } from './db/schema'
-import type { SettingKey } from '../shared/ipc'
+import type { AiProviderId, SettingKey } from '../shared/ipc'
 
-export function getSetting(key: SettingKey): string | null {
+/**
+ * Every stored setting. The renderer can only touch `SettingKey` through the generic
+ * settings calls; AI provider settings go through their own validated IPC calls.
+ */
+export type StoredSettingKey =
+  | SettingKey
+  | 'ai.provider'
+  | 'ai.ollamaUrl'
+  | `ai.model.${AiProviderId}`
+  | `ai.categorizationModel.${AiProviderId}`
+  /** Chat and categorization models chosen before other providers existed. */
+  | 'ai.model'
+  | 'ai.categorizationModel'
+
+export function getSetting(key: StoredSettingKey): string | null {
   const row = getDb().select().from(setting).where(eq(setting.key, key)).get()
   return row?.value ?? null
 }
 
-export function setSetting(key: SettingKey, value: string): void {
+export function setSetting(key: StoredSettingKey, value: string): void {
   getDb()
     .insert(setting)
     .values({ key, value, updatedAt: new Date() })

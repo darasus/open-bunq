@@ -1,23 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Unplug } from 'lucide-react'
 import type { AnalysisScope, TransactionRow } from '@shared/ipc'
 import { Ledger } from '@/components/ledger/ledger'
 import { DEFAULT_FILTERS, periodRange, type LedgerFilters } from '@/components/ledger/filters'
 import { TransactionPanel } from '@/components/ledger/transaction-panel'
+import { NotConnected } from '@/components/not-connected'
 import { Breakdown } from '@/components/overview/breakdown'
 import { Hero, type Range } from '@/components/overview/hero'
 import { StatsStrip } from '@/components/overview/stats-strip'
 import { Button } from '@/components/ui/button'
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle
-} from '@/components/ui/empty'
 import {
   monthKey,
   monthLabel,
@@ -28,20 +20,15 @@ import {
   useRecurring,
   useTopCounterparties
 } from '@/hooks/use-analysis'
-import { queryKeys, useBunqStatus, useSyncNow, useSyncProgress } from '@/hooks/use-sync'
+import {
+  isSyncActive,
+  queryKeys,
+  useBunqStatus,
+  useSyncNow,
+  useSyncProgress
+} from '@/hooks/use-sync'
 import { useTransactions } from '@/hooks/use-transactions'
-
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  const tag = target.tagName
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    target.isContentEditable ||
-    target.closest('[role="dialog"], [role="listbox"], [role="menu"]') !== null
-  )
-}
+import { isTyping } from '@/lib/utils'
 
 export function OverviewPage(): React.JSX.Element {
   const { account, scope } = useSearch({ from: '/' })
@@ -145,37 +132,13 @@ function Overview({
     return () => window.removeEventListener('keydown', onKey)
   }, [step])
 
-  const syncing =
-    status.data?.syncing ||
-    sync.isPending ||
-    (progress !== null && !['done', 'error'].includes(progress.phase))
+  const syncing = status.data?.syncing || sync.isPending || isSyncActive(progress)
 
   if (status.isLoading || !status.data) {
     return <div className="flex-1" />
   }
 
-  if (!status.data.connected) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-8">
-        <Empty className="max-w-md border animate-fade-up">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Unplug />
-            </EmptyMedia>
-            <EmptyTitle>Not connected</EmptyTitle>
-            <EmptyDescription>
-              Connect your bunq account to start syncing. Everything stays on this computer.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button asChild size="sm">
-              <Link to="/settings">Connect bunq</Link>
-            </Button>
-          </EmptyContent>
-        </Empty>
-      </div>
-    )
-  }
+  if (!status.data.connected) return <NotConnected />
 
   const pickCounterparty = (name: string): void => {
     setFilters({ search: name, category: undefined, period: 'all' })

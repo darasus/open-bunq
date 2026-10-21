@@ -1,10 +1,36 @@
 import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from 'ai'
 import type { ChatEvent } from '../../shared/ipc'
+import { saveChat } from '../chats'
 import { listAccounts } from '../queries'
-import { modelConfig } from './models'
+import { modelConfig, type ModelConfig } from './providers'
 import { tools } from './tools'
 
-const controllers = new Map<string, AbortController>()
+/**
+ * A reply being written. It lives here, not in the window, so leaving the chat page does
+ * not lose it: every chunk is buffered, and a page that comes back re-attaches with
+ * `attachChat`, gets the buffer replayed and then follows along live.
+ */
+type Turn = {
+  controller: AbortController
+  chunks: unknown[]
+  subscribers: Map<string, (event: ChatEvent) => void>
+}
+
+const turns = new Map<string, Turn>()
+const requestChats = new Map<string, string>()
+
+export function titleFrom(messages: UIMessage[]): string {
+  const first = messages.find((m) => m.role === 'user')
+  const text = first?.parts
+    .map((p) => (p.type === 'text' ? p.text : ''))
+    .join(' ')
+    .trim()
+  return text ? text.slice(0, 80) : 'New chat'
+}
+
+export function isChatRunning(chatId: string): boolean {
+  return turns.has(chatId)
+}
 
 function systemPrompt(): string {
   const accounts = listAccounts()
@@ -26,17 +52,49 @@ How to work:
 }
 
 export function abortChat(requestId: string): void {
-  controllers.get(requestId)?.abort()
+  const chatId = requestChats.get(requestId)
+  if (chatId) turns.get(chatId)?.controller.abort()
+}
+
+/** Follow a reply that is still being written. False when nothing is running for the chat. */
+export function attachChat(
+  requestId: string,
+  chatId: string,
+  send: (event: ChatEvent) => void
+): boolean {
+  const turn = turns.get(chatId)
+  if (!turn) return false
+  for (const chunk of turn.chunks) send({ type: 'chunk', chunk })
+  turn.subscribers.set(requestId, send)
+  requestChats.set(requestId, chatId)
+  return true
 }
 
 export async function streamChat(
   requestId: string,
+  chatId: string,
   messages: UIMessage[],
-  send: (event: ChatEvent) => void
+  send: (event: ChatEvent) => void,
+  /** Tests pass a scripted model; the app resolves the selected provider's chat model. */
+  config: ModelConfig = modelConfig('chat')
 ): Promise<void> {
-  const config = modelConfig('chat')
-  const controller = new AbortController()
-  controllers.set(requestId, controller)
+  if (turns.has(chatId)) throw new Error('A reply is still being written in this chat.')
+
+  // Save the question before anything streams, so it survives whatever happens next.
+  const title = titleFrom(messages)
+  saveChat({ id: chatId, title, messages })
+
+  const turn: Turn = {
+    controller: new AbortController(),
+    chunks: [],
+    subscribers: new Map([[requestId, send]])
+  }
+  turns.set(chatId, turn)
+  requestChats.set(requestId, chatId)
+  const emit = (event: ChatEvent): void => {
+    if (event.type === 'chunk') turn.chunks.push(event.chunk)
+    for (const subscriber of turn.subscribers.values()) subscriber(event)
+  }
 
   try {
     const result = streamText({
@@ -45,24 +103,25 @@ export async function streamChat(
       messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       stopWhen: stepCountIs(10),
-      abortSignal: controller.signal
+      abortSignal: turn.controller.signal
     })
 
     for await (const chunk of result.toUIMessageStream({
+      originalMessages: messages,
+      generateMessageId: () => crypto.randomUUID(),
       sendReasoning: true,
-      onError: (error) => (error instanceof Error ? error.message : String(error))
+      onError: (error) => (error instanceof Error ? error.message : String(error)),
+      // Called on success and on abort, with the question plus everything written so far.
+      onEnd: ({ messages: final }) => saveChat({ id: chatId, title, messages: final })
     })) {
-      if (controller.signal.aborted) break
-      send({ type: 'chunk', chunk })
+      emit({ type: 'chunk', chunk })
     }
-    send({ type: 'done' })
+    emit({ type: 'done' })
   } catch (error) {
-    if (controller.signal.aborted) {
-      send({ type: 'done' })
-    } else {
-      send({ type: 'error', message: error instanceof Error ? error.message : String(error) })
-    }
+    if (turn.controller.signal.aborted) emit({ type: 'done' })
+    else emit({ type: 'error', message: error instanceof Error ? error.message : String(error) })
   } finally {
-    controllers.delete(requestId)
+    turns.delete(chatId)
+    for (const id of turn.subscribers.keys()) requestChats.delete(id)
   }
 }

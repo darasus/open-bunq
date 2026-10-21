@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { closeDb, getDb } from '../db'
 import { account, transaction } from '../db/schema'
 import { closeReadonlyDb } from '../ai/readonly-sql'
+import { deleteAllSecrets } from '../keychain'
 
 export const DAY = 86_400_000
 
@@ -18,6 +19,7 @@ export function resetDb(): void {
   db.run(sql`DELETE FROM bunq_context`)
   db.run(sql`DELETE FROM chat`)
   db.run(sql`DELETE FROM sync_run`)
+  deleteAllSecrets()
 }
 
 export function teardownDb(): void {

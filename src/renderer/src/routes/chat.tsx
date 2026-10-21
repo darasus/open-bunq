@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useChat } from '@ai-sdk/react'
+import { useQuery } from '@tanstack/react-query'
 import type { UIMessage } from 'ai'
+import type { AiBlockedReason } from '@shared/ipc'
 import { KeyRound } from 'lucide-react'
 import {
   Conversation,
@@ -31,8 +30,7 @@ import {
   EmptyMedia,
   EmptyTitle
 } from '@/components/ui/empty'
-import { chatsKey } from '@/hooks/use-chats'
-import { IpcChatTransport } from '@/lib/ipc-chat-transport'
+import { useThreadChat } from '@/hooks/use-thread-chat'
 import { errorMessage } from '@/lib/format'
 
 const SUGGESTIONS = [
@@ -43,28 +41,36 @@ const SUGGESTIONS = [
   'Any unusually large payments recently?'
 ]
 
-function titleFrom(messages: UIMessage[]): string {
-  const first = messages.find((m) => m.role === 'user')
-  const text = first?.parts
-    .map((p) => (p.type === 'text' ? p.text : ''))
-    .join(' ')
-    .trim()
-  return text ? text.slice(0, 80) : 'New chat'
-}
-
 export function ChatPage(): React.JSX.Element {
   const ai = useQuery({ queryKey: ['ai-status'], queryFn: () => window.openbunq.ai.getStatus() })
   // The route redirects to a fresh id when none is given, so this is always set.
   const { id } = useSearch({ from: '/chat' })
   const chatId = id ?? ''
+  // Always read the thread fresh: main may have saved more of it since this page last saw it.
   const saved = useQuery({
     queryKey: ['chat', chatId],
     queryFn: () => window.openbunq.chats.get(chatId),
-    enabled: chatId !== ''
+    enabled: chatId !== '',
+    gcTime: 0
   })
 
   const initial = (saved.data?.messages as UIMessage[] | undefined) ?? []
-  const blocked = ai.data && (!ai.data.hasKey || ai.data.localOnly)
+  const blocked = ai.data?.blocked ?? null
+  const providerName = ai.data?.providers.find((p) => p.id === ai.data?.provider)?.name ?? 'AI'
+  const copy: Record<NonNullable<AiBlockedReason>, { title: string; body: string }> = {
+    'local-only': {
+      title: 'Local-only mode is on',
+      body: `${providerName} runs in the cloud, so it is blocked while local-only mode is on. Turn it off, or switch to Ollama to chat with a model on this computer.`
+    },
+    'no-key': {
+      title: `Add a ${providerName} API key`,
+      body: 'The key is stored in your OS keychain and only used to talk to that provider directly.'
+    },
+    'no-model': {
+      title: 'Pick a model',
+      body: `Choose which ${providerName} model answers in the chat.`
+    }
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col px-6 pb-5">
@@ -74,22 +80,18 @@ export function ChatPage(): React.JSX.Element {
             <EmptyMedia variant="icon">
               <KeyRound />
             </EmptyMedia>
-            <EmptyTitle>
-              {ai.data?.localOnly ? 'Local-only mode is on' : 'Add an API key'}
-            </EmptyTitle>
-            <EmptyDescription>
-              {ai.data?.localOnly
-                ? 'The chat does not send anything to an AI provider while local-only mode is enabled.'
-                : 'Add the API key for your selected chat model in Settings. Keys are stored in your OS keychain and sent only to their provider.'}
-            </EmptyDescription>
+            <EmptyTitle>{copy[blocked].title}</EmptyTitle>
+            <EmptyDescription>{copy[blocked].body}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button asChild size="sm">
-              <Link to="/settings">Open Settings</Link>
+              <Link to="/settings" search={{ tab: 'ai' }}>
+                Open AI settings
+              </Link>
             </Button>
           </EmptyContent>
         </Empty>
-      ) : saved.isFetched ? (
+      ) : saved.isFetchedAfterMount ? (
         <ChatThread key={chatId} chatId={chatId} initialMessages={initial} />
       ) : null}
     </div>
@@ -103,31 +105,7 @@ function ChatThread({
   chatId: string
   initialMessages: UIMessage[]
 }): React.JSX.Element {
-  const queryClient = useQueryClient()
-  const transport = useMemo(() => new IpcChatTransport(), [])
-  const { messages, sendMessage, status, stop, error } = useChat({
-    id: chatId,
-    messages: initialMessages,
-    transport
-  })
-
-  // Seeded with what was loaded so merely opening a chat does not re-save it
-  // (which would bump updatedAt and reorder the sidebar).
-  const lastSaved = useRef<string>(JSON.stringify(initialMessages))
-  useEffect(() => {
-    if (messages.length === 0 || status === 'streaming' || status === 'submitted') return
-    const serialized = JSON.stringify(messages)
-    if (serialized === lastSaved.current) return
-    lastSaved.current = serialized
-    void window.openbunq.chats
-      .save({ id: chatId, title: titleFrom(messages), messages })
-      .then(() =>
-        Promise.all([
-          queryClient.invalidateQueries({ queryKey: chatsKey }),
-          queryClient.invalidateQueries({ queryKey: ['chat', chatId] })
-        ])
-      )
-  }, [messages, status, chatId, queryClient])
+  const { messages, sendMessage, status, stop, error } = useThreadChat(chatId, initialMessages)
 
   const busy = status === 'streaming' || status === 'submitted'
   const ask = (text: string): void => {
@@ -137,7 +115,7 @@ function ChatThread({
   return (
     <>
       <Conversation className="flex-1">
-        <ConversationContent className="mx-auto max-w-3xl">
+        <ConversationContent className="w-full">
           {messages.length === 0 ? (
             <ConversationEmptyState className="min-h-[50vh]">
               <div className="space-y-1">
@@ -207,7 +185,7 @@ function ChatThread({
         <ConversationScrollButton />
       </Conversation>
 
-      <div className="mx-auto w-full max-w-3xl pt-3">
+      <div className="w-full pt-3">
         <PromptInput
           onSubmit={(message) => {
             if (message.text.trim()) ask(message.text.trim())

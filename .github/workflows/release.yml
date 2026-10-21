@@ -1,7 +1,8 @@
 name: Release
 
 # Tag a commit `vX.Y.Z` (matching package.json) to build signed installers and publish a
-# GitHub Release. Signing secrets are optional: without them the build is unsigned.
+# GitHub Release. Signing secrets are optional (see README, Releasing): without them macOS is
+# signed ad hoc and Windows is unsigned.
 on:
   push:
     tags: ['v*']
@@ -17,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Create draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -35,11 +36,11 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061 # v4.2.0
         with:
           version: 10
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: pnpm
@@ -57,26 +58,52 @@ jobs:
           # An empty CSC_LINK makes electron-builder try to open "" as a certificate file, so
           # drop the signing variables entirely when the secrets are not configured.
           NOTARIZE=false
+          SIGN_ARGS=()
           if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
             NOTARIZE=true
+            # Import the certificate into our own keychain rather than letting electron-builder do
+            # it: 26.x unlocks its keychain with the .p12 password in set-key-partition-list, which
+            # fails with "The user name or passphrase you entered is not correct".
+            KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+            KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+            echo "::add-mask::$KEYCHAIN_PASSWORD"
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+            base64 --decode <<<"$CSC_LINK" >"$RUNNER_TEMP/signing.p12"
+            security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+            rm "$RUNNER_TEMP/signing.p12"
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+            security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+            IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | sed -n 's/.*"Developer ID Application: \(.*\)"$/\1/p' | head -n 1)"
+            if [ -z "$IDENTITY" ]; then
+              echo "No valid Developer ID Application identity in MAC_CSC_LINK" >&2
+              exit 1
+            fi
+            unset CSC_LINK CSC_KEY_PASSWORD
+            export CSC_KEYCHAIN="$KEYCHAIN" CSC_NAME="$IDENTITY"
           else
             unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
             export CSC_IDENTITY_AUTO_DISCOVERY=false
+            # Sign ad hoc instead. Left unsigned, the bundle's signature is broken and Apple silicon
+            # reports the app as "damaged"; ad hoc, the user can approve it in Privacy & Security.
+            # Hardened runtime only matters for notarization, and ad hoc it needs extra entitlements.
+            SIGN_ARGS=(--config.mac.identity=- --config.mac.hardenedRuntime=false)
           fi
           pnpm typecheck
           pnpm exec electron-vite build
-          pnpm exec electron-builder --mac --publish always --config.mac.notarize=$NOTARIZE
+          pnpm exec electron-builder --mac --publish always --config.mac.notarize=$NOTARIZE "${SIGN_ARGS[@]}"
 
   windows:
     needs: prepare
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061 # v4.2.0
         with:
           version: 10
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: pnpm
@@ -84,14 +111,34 @@ jobs:
       - name: Build and publish (Windows)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          # Azure Artifact Signing (formerly Trusted Signing). Code signing keys must live on
+          # hardware now, so a .p12 in CSC_LINK no longer works for Windows. The service principal
+          # needs the "Artifact Signing Certificate Profile Signer" role on the signing account.
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
         shell: bash
         run: |
-          if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
+          SIGN_ARGS=()
+          if [ -n "$AZURE_CLIENT_SECRET" ] && [ -n "$AZURE_SIGNING_ENDPOINT" ]; then
+            # publisherName must match the certificate's CN exactly: electron-updater checks it
+            # before installing an update, so later releases must be signed by the same identity.
+            SIGN_ARGS=(
+              "--config.win.azureSignOptions.endpoint=$AZURE_SIGNING_ENDPOINT"
+              "--config.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGNING_ACCOUNT"
+              "--config.win.azureSignOptions.certificateProfileName=$AZURE_SIGNING_PROFILE"
+              "--config.win.azureSignOptions.publisherName=$AZURE_SIGNING_PUBLISHER"
+            )
+          else
+            unset AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET
+          fi
           pnpm typecheck
           pnpm exec electron-vite build
-          pnpm exec electron-builder --win --publish always
+          pnpm exec electron-builder --win --publish always "${SIGN_ARGS[@]}"
 
   publish:
     needs: [macos, windows]

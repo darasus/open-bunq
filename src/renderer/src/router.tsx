@@ -48,9 +48,16 @@ const privacyRoute = createRoute({
   path: '/privacy',
   component: PrivacyPage
 })
+export const SETTINGS_TABS = ['connection', 'ai', 'app'] as const
+export type SettingsTab = (typeof SETTINGS_TABS)[number]
+
+/** The open settings tab lives in the URL so other pages can link straight to it. */
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
+  validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => ({
+    tab: SETTINGS_TABS.includes(search.tab as SettingsTab) ? (search.tab as SettingsTab) : undefined
+  }),
   component: SettingsPage
 })
 

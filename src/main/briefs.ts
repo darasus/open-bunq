@@ -5,8 +5,7 @@ import type { BriefInput, BriefSummary, SavedBrief } from '../shared/briefs'
 import { getDb } from './db'
 import { financialBrief } from './db/schema'
 import { buildBriefSnapshot } from './brief-analysis'
-import { modelConfig, selectedModel } from './ai/models'
-import { getSetting } from './settings'
+import { localOnlyBlocks, resolveModel } from './ai/providers'
 
 const idSchema = z.number().int().positive()
 const narrativeSchema = z.object({
@@ -92,8 +91,9 @@ export function deleteAllBriefs(): void {
 
 export async function generateBrief(input: BriefInput): Promise<number> {
   if (running) throw new Error('A financial brief is already being generated')
-  const config = modelConfig('chat')
-  const model = selectedModel('chat').id
+  const resolved = resolveModel('chat')
+  if (!resolved.ok) throw new Error(resolved.message)
+  const { config, modelId: model } = resolved
   const { snapshot, evidence } = buildBriefSnapshot(input)
   if (!snapshot.totals.length)
     throw new Error('No transactions in either period. Sync or choose another month.')
@@ -129,7 +129,7 @@ export async function generateBrief(input: BriefInput): Promise<number> {
     }
     if (generationEpoch !== epoch || controller.signal.aborted)
       throw new Error('Report generation was cancelled')
-    if (getSetting('ai.localOnly') === 'true')
+    if (localOnlyBlocks())
       throw new Error('Local-only mode was enabled. Report generation stopped.')
     return getDb()
       .insert(financialBrief)
