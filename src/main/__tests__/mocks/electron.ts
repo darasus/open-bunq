@@ -16,6 +16,10 @@ export const app = {
   isPackaged: false
 }
 
+export const shell = {
+  openExternal: async (): Promise<void> => {}
+}
+
 export const safeStorage = {
   isEncryptionAvailable: (): boolean => true,
   encryptString: (value: string): Buffer => Buffer.from(`enc:${value}`, 'utf8'),

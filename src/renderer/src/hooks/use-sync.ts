@@ -50,6 +50,10 @@ export function useSyncNow() {
   })
 }
 
+export function isSyncActive(progress: SyncProgress | null): boolean {
+  return progress !== null && progress.phase !== 'done' && progress.phase !== 'error'
+}
+
 export function progressLabel(progress: SyncProgress | null): string | null {
   if (!progress) return null
   switch (progress.phase) {

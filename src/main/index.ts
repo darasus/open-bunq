@@ -1,4 +1,4 @@
-import { app, BrowserWindow, session, shell } from 'electron'
+import { app, BrowserWindow, session } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -6,7 +6,9 @@ import { registerIpc, syncWithBroadcast } from './ipc'
 import { closeDb, getDb } from './db'
 import { failInterruptedSyncs } from './bunq/sync'
 import { closeReadonlyDb } from './ai/readonly-sql'
-import { lockDownMainNetwork } from './network'
+import { openClickedLink } from './links'
+import { isUpdateUrl, lockDownMainNetwork } from './network'
+import { updater } from './updater'
 
 /**
  * The renderer must never talk to the network. Its only job is to render what
@@ -20,6 +22,20 @@ function lockDownRendererNetwork(): void {
     const isDevServer = is.dev && url.hostname === 'localhost'
     callback({ cancel: !(isLocalFile || isDevServer) })
   })
+}
+
+/**
+ * electron-updater does not use `fetch`; it downloads with Electron's `net` on its own
+ * session partition (`electron-updater`, NET_SESSION_NAME in electron-updater). Limit that
+ * session to this app's GitHub releases. The options match electron-updater's own, since
+ * whichever caller creates the partition first sets them.
+ */
+function lockDownUpdaterNetwork(): void {
+  session
+    .fromPartition('electron-updater', { cache: false })
+    .webRequest.onBeforeRequest((details, callback) => {
+      callback({ cancel: !isUpdateUrl(details.url) })
+    })
 }
 
 const SYNC_INTERVAL_MS = 15 * 60 * 1000
@@ -56,9 +72,9 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => mainWindow.show())
 
-  // Links never open inside the app window.
+  // Links never open inside the app window, and only https links reach the browser.
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    void shell.openExternal(details.url)
+    void openClickedLink(details.url)
     return { action: 'deny' }
   })
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -75,12 +91,14 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
 
   lockDownRendererNetwork()
+  lockDownUpdaterNetwork()
   getDb() // opens the SQLite file and applies pending migrations
   lockDownMainNetwork() // needs settings (local-only mode), so after the database
   failInterruptedSyncs()
   registerIpc()
   createWindow()
   scheduleSync()
+  updater.start() // checks GitHub Releases on launch and every six hours, when enabled
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

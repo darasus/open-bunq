@@ -1,9 +1,12 @@
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import {
+  ArrowUpCircle,
   Tags,
   FileText,
   CalendarClock,
+  ChevronRight,
   LayoutDashboard,
   Loader2,
   Lock,
@@ -18,13 +21,15 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useActiveChatId, useChats, useDeleteChat, useNewChat } from '@/hooks/use-chats'
 import {
+  isSyncActive,
   progressLabel,
   queryKeys,
   useBunqStatus,
   useSyncNow,
   useSyncProgress
 } from '@/hooks/use-sync'
-import { formatMoney } from '@/lib/format'
+import { installUpdate, useUpdateState } from '@/hooks/use-updates'
+import { errorMessage, formatDateTime, formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const nav = [
@@ -60,22 +65,6 @@ function useOverviewScope(): { account?: number; scope?: AccountLabel } {
       }
     }
   })
-}
-
-function Logo(): React.JSX.Element {
-  return (
-    <div className="flex items-center gap-2">
-      <svg viewBox="0 0 24 24" className="size-[15px] text-foreground" fill="none" aria-hidden>
-        <path
-          d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5L12 2.5Z"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        />
-        <circle cx="12" cy="12" r="2.5" fill="currentColor" />
-      </svg>
-      <span className="text-[13px] font-semibold tracking-tight">open-bunq</span>
-    </div>
-  )
 }
 
 function NavItem({
@@ -279,45 +268,18 @@ function ChatsGroup(): React.JSX.Element {
   )
 }
 
-function SyncStatus(): React.JSX.Element {
-  const status = useBunqStatus()
-  const progress = useSyncProgress()
-  const sync = useSyncNow()
-  const label = progressLabel(progress)
-  const syncing =
-    status.data?.syncing ||
-    sync.isPending ||
-    (progress !== null && !['done', 'error'].includes(progress.phase))
-  const failed = progress?.phase === 'error'
-  const connected = status.data?.connected === true
-
-  return (
-    <div className="flex items-start gap-2 px-2 text-[11px] leading-snug text-muted-foreground">
-      {syncing ? (
-        <Loader2 className="mt-0.5 size-3 shrink-0 animate-spin" />
-      ) : (
-        <span
-          className={cn(
-            'mt-[5px] size-1.5 shrink-0 rounded-full',
-            failed ? 'bg-negative' : connected ? 'bg-positive' : 'bg-muted-foreground/50'
-          )}
-        />
-      )}
-      <span className={cn('min-w-0 truncate', failed && 'text-destructive')}>
-        {label
-          ? label
-          : !connected
-            ? 'Not connected'
-            : status.data?.lastSyncedAt
-              ? `Synced ${relative(status.data.lastSyncedAt)}`
-              : 'Waiting for first sync'}
-      </span>
-    </div>
-  )
+/** Re-renders every `ms` so relative times ("3 min ago") stay true while the app sits open. */
+function useNow(ms = 30_000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(id)
+  }, [ms])
+  return now
 }
 
-function relative(ms: number): string {
-  const min = Math.round((Date.now() - ms) / 60_000)
+function relative(ms: number, now: number): string {
+  const min = Math.round((now - ms) / 60_000)
   if (min < 1) return 'just now'
   if (min < 60) return `${min} min ago`
   const h = Math.round(min / 60)
@@ -325,14 +287,134 @@ function relative(ms: number): string {
   return `${Math.round(h / 24)} d ago`
 }
 
+/** A status dot with a soft halo, sized to share one icon column with the lock below it. */
+function StatusDot({ tone }: { tone: 'ok' | 'error' | 'idle' }): React.JSX.Element {
+  const color =
+    tone === 'ok' ? 'bg-positive' : tone === 'error' ? 'bg-negative' : 'bg-muted-foreground/60'
+  return (
+    <span className="relative flex size-3.5 shrink-0 items-center justify-center">
+      <span className={cn('absolute size-2.5 rounded-full opacity-25', color)} />
+      <span className={cn('size-1.5 rounded-full', color)} />
+    </span>
+  )
+}
+
+/** Shown above the sync row once a new version is downloaded. Restarting installs it. */
+function UpdateReadyRow(): React.JSX.Element | null {
+  const state = useUpdateState()
+  if (state?.status !== 'ready') return null
+  return (
+    <div className="group flex h-8 items-center gap-2 border-b border-sidebar-border pr-1 pl-2.5">
+      <span className="flex size-3.5 shrink-0 items-center justify-center">
+        <ArrowUpCircle className="size-3.5 text-positive" strokeWidth={2} />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-foreground/85">
+        Version {state.version} ready
+      </span>
+      <Button
+        size="xs"
+        variant="ghost"
+        onClick={installUpdate}
+        className="h-6 px-1.5 text-[11px] text-positive hover:text-positive"
+      >
+        Restart
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * Sidebar footer: a downloaded update when there is one, sync state with a sync button, and
+ * the privacy promise linking to the Privacy page. One quiet card, every row on the same
+ * icon column.
+ */
+function StatusCard(): React.JSX.Element {
+  const status = useBunqStatus()
+  const progress = useSyncProgress()
+  const sync = useSyncNow()
+  const now = useNow()
+  const syncing = status.data?.syncing || sync.isPending || isSyncActive(progress)
+  const failed = !syncing && (progress?.phase === 'error' || sync.isError)
+  const connected = status.data?.connected === true
+  const lastSyncedAt = status.data?.lastSyncedAt ?? null
+
+  const label = syncing
+    ? (progressLabel(progress) ?? 'Syncing…')
+    : failed
+      ? 'Sync failed'
+      : !connected
+        ? 'Not connected'
+        : lastSyncedAt
+          ? `Synced ${relative(lastSyncedAt, now)}`
+          : 'Waiting for first sync'
+  const detail = failed
+    ? (progressLabel(progress) ?? errorMessage(sync.error))
+    : lastSyncedAt
+      ? `Last synced ${formatDateTime(lastSyncedAt)}`
+      : null
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-sidebar-border bg-sidebar-accent/40 text-[11px]">
+      <UpdateReadyRow />
+      <div className="group flex h-8 items-center gap-2 pr-1 pl-2.5">
+        {syncing ? (
+          <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+        ) : (
+          <StatusDot tone={failed ? 'error' : connected ? 'ok' : 'idle'} />
+        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              className={cn(
+                'min-w-0 flex-1 truncate',
+                failed ? 'text-destructive' : 'text-foreground/85'
+              )}
+            >
+              {label}
+            </span>
+          </TooltipTrigger>
+          {detail ? (
+            <TooltipContent side="top" className="max-w-64">
+              {detail}
+            </TooltipContent>
+          ) : null}
+        </Tooltip>
+        {connected ? (
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Sync now"
+            disabled={syncing}
+            onClick={() => sync.mutate()}
+            className="text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 disabled:opacity-40"
+          >
+            <RefreshCw className={cn('size-3', syncing && 'animate-spin')} strokeWidth={2} />
+          </Button>
+        ) : null}
+      </div>
+      <Link
+        to="/privacy"
+        className="group flex h-8 items-center gap-2 border-t border-sidebar-border px-2.5 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+      >
+        <span className="flex size-3.5 shrink-0 items-center justify-center">
+          <Lock className="size-3 text-positive" strokeWidth={2} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">
+          <span className="text-foreground/85 group-hover:text-foreground">Local only</span>
+          <span className="text-muted-foreground/50"> · </span>
+          No server
+        </span>
+        <ChevronRight className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+      </Link>
+    </div>
+  )
+}
+
 function HeaderSync(): React.JSX.Element {
   const status = useBunqStatus()
   const progress = useSyncProgress()
   const sync = useSyncNow()
-  const syncing =
-    status.data?.syncing ||
-    sync.isPending ||
-    (progress !== null && !['done', 'error'].includes(progress.phase))
+  const syncing = status.data?.syncing || sync.isPending || isSyncActive(progress)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -383,55 +465,54 @@ export function AppShell(): React.JSX.Element {
   const title = titles[pathname] ?? 'open-bunq'
 
   return (
-    <div className="flex h-full min-h-0 w-full">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
-        <div className="drag-region flex h-12 shrink-0 items-center pl-[76px]">
-          <Logo />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto pt-1">
-          <nav className="space-y-px px-2">
-            {nav.map((item) => (
-              <NavItem
-                key={item.to}
-                {...item}
-                active={item.to === '/' ? pathname === '/' : pathname === item.to}
-              />
-            ))}
-          </nav>
-          <AccountsGroup />
-          <ChatsGroup />
-        </div>
-        <div className="shrink-0 space-y-2 border-t border-sidebar-border px-2 py-3">
-          <SyncStatus />
-          <Link
-            to="/privacy"
-            className="flex items-center gap-2 rounded-md px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
-          >
-            <Lock className="size-3 text-positive" />
-            Local only. No server.
-          </Link>
-        </div>
-      </aside>
+    <div className="flex h-full min-h-0 w-full flex-col">
+      {/* One title bar across the whole window: traffic lights on the left, name centred. */}
+      <header className="drag-region relative flex h-12 shrink-0 items-center justify-center border-b border-sidebar-border bg-sidebar">
+        <span className="pointer-events-none text-[13px] font-semibold tracking-tight text-foreground/90">
+          open-bunq
+        </span>
+      </header>
 
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="drag-region flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-5">
-          <h1 className="flex items-center gap-1.5 text-[13px] font-medium tracking-tight">
-            <span className={cn(crumb && 'text-muted-foreground')}>{title}</span>
-            {crumb ? (
-              <>
-                <span className="text-muted-foreground/50">/</span>
-                <span className="animate-fade-in">{crumb}</span>
-              </>
-            ) : null}
-          </h1>
-          <div className="no-drag ml-auto flex items-center gap-1">
-            {pathname === '/' ? <HeaderSync /> : null}
+      <div className="flex min-h-0 flex-1">
+        <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
+          <div className="min-h-0 flex-1 overflow-y-auto pt-3">
+            <nav className="space-y-px px-2">
+              {nav.map((item) => (
+                <NavItem
+                  key={item.to}
+                  {...item}
+                  active={item.to === '/' ? pathname === '/' : pathname === item.to}
+                />
+              ))}
+            </nav>
+            <AccountsGroup />
+            <ChatsGroup />
           </div>
-        </header>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <Outlet />
-        </div>
-      </main>
+          <div className="shrink-0 p-2">
+            <StatusCard />
+          </div>
+        </aside>
+
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/60 px-5">
+            <h1 className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium tracking-tight">
+              <span className={cn('shrink-0', crumb && 'text-muted-foreground')}>{title}</span>
+              {crumb ? (
+                <>
+                  <span className="shrink-0 text-muted-foreground/50">/</span>
+                  <span className="truncate animate-fade-in">{crumb}</span>
+                </>
+              ) : null}
+            </h1>
+            <div className="ml-auto flex items-center gap-1">
+              {pathname === '/' ? <HeaderSync /> : null}
+            </div>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <Outlet />
+          </div>
+        </main>
+      </div>
     </div>
   )
 }

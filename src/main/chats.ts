@@ -22,6 +22,19 @@ export function getChat(id: string): { id: string; title: string; messages: unkn
   return row ? { id: row.id, title: row.title, messages: row.messages } : null
 }
 
+type Listener = () => void
+const listeners = new Set<Listener>()
+
+/** Called after any chat is saved or deleted, so the UI can refresh its list. */
+export function onChatsChanged(listener: Listener): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function changed(): void {
+  for (const listener of listeners) listener()
+}
+
 export function saveChat(input: { id: string; title: string; messages: unknown[] }): void {
   const now = Date.now()
   getDb()
@@ -38,12 +51,15 @@ export function saveChat(input: { id: string; title: string; messages: unknown[]
       set: { title: input.title, messages: input.messages, updatedAt: now }
     })
     .run()
+  changed()
 }
 
 export function deleteChat(id: string): void {
   getDb().delete(chat).where(eq(chat.id, id)).run()
+  changed()
 }
 
 export function deleteAllChats(): void {
   getDb().delete(chat).run()
+  changed()
 }

@@ -3,17 +3,26 @@ import { Loader2, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 /** Deletes every local trace of the user. Confirmed by the native OS dialog in the main process. */
-export function WipeEverythingButton(): React.JSX.Element {
+export function WipeEverythingButton({
+  hint = true
+}: {
+  /** Show the explanation under the button. Off where the surrounding page explains it. */
+  hint?: boolean
+} = {}): React.JSX.Element {
   const wipe = useMutation({ mutationFn: () => window.openbunq.app.wipeEverything() })
   return (
-    <div className="space-y-2">
+    // Without the hint the wrapper steps out of layout (`contents`), so the button lines up
+    // with its neighbours exactly like a bare Button would.
+    <div className={hint ? 'space-y-2' : 'contents'}>
       <Button
         variant="destructive"
         size="sm"
         onClick={() => wipe.mutate()}
         disabled={wipe.isPending}
+        aria-describedby="wipe-everything-hint"
       >
         {wipe.isPending ? (
           <Loader2 className="size-4 animate-spin" />
@@ -22,8 +31,11 @@ export function WipeEverythingButton(): React.JSX.Element {
         )}
         Wipe everything
       </Button>
-      <p className="text-xs text-muted-foreground">
-        Removes the bunq keys, the AI key, all synced data and every chat from this computer, then
+      <p
+        id="wipe-everything-hint"
+        className={cn('text-xs text-muted-foreground', !hint && 'sr-only')}
+      >
+        Removes the bunq keys, the AI keys, all synced data and every chat from this computer, then
         restarts the app.
       </p>
       {wipe.error ? (

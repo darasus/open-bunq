@@ -1,11 +1,12 @@
 import { cashForecast } from './forecast'
 import { listBriefs, getBrief, generateBrief, briefEvidence, deleteBrief } from './briefs'
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, type WebContents } from 'electron'
 import { existsSync, rmSync } from 'fs'
 import { join } from 'path'
 import {
   IPC,
   type AccountLabel,
+  type AiStatus,
   type AnalysisScope,
   type CategorizationStatus,
   type ChatEvent,
@@ -27,9 +28,10 @@ import {
 import { isSyncing, runSync, wipeFinancialData } from './bunq/sync'
 import { closeDb, getDbPath } from './db'
 import { closeReadonlyDb } from './ai/readonly-sql'
-import { deleteAllSecrets } from './keychain'
-import { ALLOWED_HOSTS } from './network'
-import { checkForUpdates, quitAndInstall } from './updater'
+import { deleteAllSecrets, deleteSecret, setSecret } from './keychain'
+import { openAppLink } from './links'
+import { allowedHosts } from './network'
+import { updater } from './updater'
 import { listAccounts, listTransactions, setAccountLabel } from './queries'
 import {
   balanceHistory,
@@ -56,12 +58,24 @@ import {
   deleteCategoryRule
 } from './category-review'
 import type { CategoryReviewInput, CategoryReviewQuery, CategoryRuleInput } from '../shared/ipc'
-import { abortChat, streamChat } from './ai/chat'
-import { getAiStatus, setProviderKey, clearProviderKey, findModel } from './ai/models'
-import { deleteAllChats, deleteChat, getChat, listChats, saveChat } from './chats'
+import { abortChat, attachChat, streamChat } from './ai/chat'
+import {
+  isProviderId,
+  isTask,
+  listSelectedModels,
+  ollamaUrl,
+  parseOllamaUrl,
+  providerDef,
+  providerInfo,
+  providerModel,
+  resolveModel,
+  selectedProvider
+} from './ai/providers'
+import { deleteAllChats, deleteChat, getChat, listChats, onChatsChanged } from './chats'
 import { getSetting, setSetting } from './settings'
 
-const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'doc.bunq.com', 'www.bunq.com'])
+/** Settings the renderer may read and write directly; everything else has a validated call. */
+const SETTING_KEYS: SettingKey[] = ['ai.localOnly', 'ai.autoCategorize', 'updates.auto']
 
 function broadcast(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, payload)
@@ -101,7 +115,16 @@ export async function syncWithBroadcast(): Promise<SyncResult | null> {
   return result
 }
 
+/** Streams chat events to one window, tagged with the request they belong to. */
+function eventSender(sender: WebContents, requestId: string): (event: ChatEvent) => void {
+  return (chatEvent) => {
+    if (!sender.isDestroyed()) sender.send(IPC.chat.event, { requestId, event: chatEvent })
+  }
+}
+
 export function registerIpc(): void {
+  onChatsChanged(() => broadcast(IPC.chats.changed, null))
+
   ipcMain.handle(IPC.analysis.forecast, (_event, input) => cashForecast(input))
   ipcMain.handle(IPC.briefs.list, () => listBriefs())
   ipcMain.handle(IPC.briefs.get, (_event, id) => getBrief(id))
@@ -120,14 +143,9 @@ export function registerIpc(): void {
     await shell.openPath(app.getPath('userData'))
   })
 
-  ipcMain.handle(IPC.app.openExternal, async (_event, url: unknown) => {
-    if (typeof url !== 'string') return
-    const parsed = new URL(url)
-    if (parsed.protocol !== 'https:' || !ALLOWED_EXTERNAL_HOSTS.has(parsed.hostname)) return
-    await shell.openExternal(parsed.toString())
-  })
+  ipcMain.handle(IPC.app.openExternal, (_event, url: unknown) => openAppLink(url))
 
-  ipcMain.handle(IPC.app.allowedHosts, () => ALLOWED_HOSTS)
+  ipcMain.handle(IPC.app.allowedHosts, () => allowedHosts())
 
   ipcMain.handle(IPC.app.wipeEverything, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
@@ -157,14 +175,20 @@ export function registerIpc(): void {
     return true
   })
 
-  ipcMain.handle(IPC.app.checkForUpdates, () => checkForUpdates())
-  ipcMain.handle(IPC.app.installUpdate, () => quitAndInstall())
+  updater.onChange((state) => broadcast(IPC.app.updateState, state))
+  ipcMain.handle(IPC.app.getUpdateState, () => updater.getState())
+  ipcMain.handle(IPC.app.checkForUpdates, () => updater.check())
+  ipcMain.handle(IPC.app.installUpdate, () => updater.quitAndInstall())
 
-  ipcMain.handle(IPC.settings.get, (_event, key: SettingKey) => getSetting(key))
+  ipcMain.handle(IPC.settings.get, (_event, key: SettingKey) =>
+    SETTING_KEYS.includes(key) ? getSetting(key) : null
+  )
   ipcMain.handle(IPC.settings.set, (_event, key: SettingKey, value: string) => {
+    if (!SETTING_KEYS.includes(key)) throw new Error('Unknown setting')
     if (typeof value !== 'string') throw new Error('Setting value must be a string')
-    if (key === 'ai.model' || key === 'ai.categorizationModel') findModel(value)
     setSetting(key, value)
+    // Turning automatic updates back on checks right away rather than at the next tick.
+    if (key === 'updates.auto' && value === 'true') void updater.check()
   })
 
   ipcMain.handle(IPC.bunq.getStatus, () => getBunqStatus())
@@ -232,26 +256,78 @@ export function registerIpc(): void {
     })
   )
 
-  ipcMain.handle(IPC.ai.getStatus, () => getAiStatus())
-  ipcMain.handle(IPC.ai.setKey, (_event, input: { provider?: unknown; key?: unknown }) =>
-    setProviderKey(input?.provider, input?.key)
+  ipcMain.handle(IPC.ai.getStatus, (): AiStatus => {
+    const provider = selectedProvider()
+    const chat = resolveModel('chat')
+    const categorization = resolveModel('categorization')
+    return {
+      provider,
+      providers: providerInfo(),
+      model: providerModel(provider, 'chat'),
+      categorizationModel: providerModel(provider, 'categorization'),
+      localOnly: getSetting('ai.localOnly') === 'true',
+      ollamaUrl: ollamaUrl(),
+      blocked: chat.ok ? null : chat.reason,
+      categorizationBlocked: categorization.ok ? null : categorization.reason
+    }
+  })
+  ipcMain.handle(IPC.ai.setProvider, (_event, provider: unknown) => {
+    if (!isProviderId(provider)) throw new Error('Unknown AI provider')
+    setSetting('ai.provider', provider)
+  })
+  ipcMain.handle(IPC.ai.setKey, (_event, input: { provider: unknown; key: unknown }) => {
+    const provider = input?.provider
+    const key = typeof input?.key === 'string' ? input.key.trim() : ''
+    if (!isProviderId(provider)) throw new Error('Unknown AI provider')
+    const secret = providerDef(provider).secret
+    if (!secret) throw new Error(`${providerDef(provider).name} does not use an API key`)
+    if (key.length < 20 || /\s/.test(key)) throw new Error('That does not look like an API key')
+    setSecret(secret, key)
+  })
+  ipcMain.handle(IPC.ai.clearKey, (_event, provider: unknown) => {
+    if (!isProviderId(provider)) throw new Error('Unknown AI provider')
+    const secret = providerDef(provider).secret
+    if (secret) deleteSecret(secret)
+  })
+  ipcMain.handle(
+    IPC.ai.setModel,
+    (_event, input: { provider: unknown; task: unknown; model: unknown }) => {
+      const model = typeof input?.model === 'string' ? input.model.trim() : ''
+      if (!isProviderId(input?.provider)) throw new Error('Unknown AI provider')
+      if (!isTask(input?.task)) throw new Error('Unknown AI task')
+      if (!model || model.length > 200 || /\s/.test(model)) throw new Error('Invalid model id')
+      setSetting(
+        input.task === 'chat'
+          ? `ai.model.${input.provider}`
+          : `ai.categorizationModel.${input.provider}`,
+        model
+      )
+    }
   )
-  ipcMain.handle(IPC.ai.clearKey, (_event, provider: unknown) => clearProviderKey(provider))
+  ipcMain.handle(IPC.ai.setOllamaUrl, (_event, url: unknown) => {
+    if (typeof url !== 'string') throw new Error('Invalid URL')
+    setSetting('ai.ollamaUrl', parseOllamaUrl(url))
+  })
+  ipcMain.handle(IPC.ai.listModels, () => listSelectedModels())
 
   ipcMain.handle(
     IPC.chat.start,
     async (event, input: { requestId: unknown; chatId: unknown; messages: unknown }) => {
-      if (typeof input?.requestId !== 'string' || !Array.isArray(input?.messages)) {
+      if (
+        typeof input?.requestId !== 'string' ||
+        typeof input?.chatId !== 'string' ||
+        !Array.isArray(input?.messages)
+      ) {
         throw new Error('Invalid chat request')
       }
-      const requestId = input.requestId
-      const sender = event.sender
-      const send = (chatEvent: ChatEvent): void => {
-        if (!sender.isDestroyed()) sender.send(IPC.chat.event, { requestId, event: chatEvent })
-      }
-      await streamChat(requestId, input.messages as never, send)
+      const send = eventSender(event.sender, input.requestId)
+      await streamChat(input.requestId, input.chatId, input.messages as never, send)
     }
   )
+  ipcMain.handle(IPC.chat.attach, (event, input: { requestId: unknown; chatId: unknown }) => {
+    if (typeof input?.requestId !== 'string' || typeof input?.chatId !== 'string') return false
+    return attachChat(input.requestId, input.chatId, eventSender(event.sender, input.requestId))
+  })
   ipcMain.handle(IPC.chat.abort, (_event, requestId: unknown) => {
     if (typeof requestId === 'string') abortChat(requestId)
   })
@@ -259,19 +335,6 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.chats.list, () => listChats())
   ipcMain.handle(IPC.chats.get, (_event, id: unknown) =>
     typeof id === 'string' ? getChat(id) : null
-  )
-  ipcMain.handle(
-    IPC.chats.save,
-    (_event, input: { id: unknown; title: unknown; messages: unknown }) => {
-      if (
-        typeof input?.id !== 'string' ||
-        typeof input?.title !== 'string' ||
-        !Array.isArray(input?.messages)
-      ) {
-        throw new Error('Invalid chat')
-      }
-      saveChat({ id: input.id, title: input.title.slice(0, 120), messages: input.messages })
-    }
   )
   ipcMain.handle(IPC.chats.delete, (_event, id: unknown) => {
     if (typeof id === 'string') deleteChat(id)

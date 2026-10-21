@@ -12,8 +12,11 @@ export type SecretKey =
   | 'bunq.privateKeyPem'
   | 'bunq.installationToken'
   | 'bunq.sessionToken'
+  /** Anthropic key. Kept at its original location so existing installs need no migration. */
   | 'ai.apiKey'
   | 'ai.openai.apiKey'
+  | 'ai.key.google'
+  | 'ai.key.openrouter'
 
 type SecretFile = Partial<Record<SecretKey, string>>
 
