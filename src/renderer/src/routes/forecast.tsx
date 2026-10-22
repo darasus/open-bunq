@@ -230,7 +230,7 @@ function Forecast({
   const resetPage = () => setOffset(0)
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-8 py-8">
+      <div className="flex flex-col gap-6 px-8 py-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="mb-2 flex items-center gap-2 text-muted-foreground">

@@ -156,7 +156,7 @@ function Overview({
     <div className="flex min-h-0 flex-1">
       {/* Padding lives inside the scroller so the ledger's sticky day headers pin to its top edge. */}
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[1244px] flex-col gap-8 px-8 pt-6 pb-16">
+        <div className="flex flex-col gap-8 px-8 pt-6 pb-16">
           <Hero
             accounts={visible}
             selected={selectedAccount}
