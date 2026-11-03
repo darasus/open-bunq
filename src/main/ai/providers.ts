@@ -254,6 +254,11 @@ export function selectedProvider(): AiProviderId {
   )
 }
 
+/** "an OpenAI key", "a Google key". */
+function article(name: string): string {
+  return /^[AEIOU]/.test(name) ? 'an' : 'a'
+}
+
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /** Normalises an Ollama URL, refusing anything that is not on this computer. */
@@ -343,7 +348,11 @@ export function resolveModel(task: AiTask): ResolvedModel {
       message: 'Local-only mode is on. Turn it off, or switch to Ollama, to use AI.'
     }
   if (def.secret && !providerKey(id))
-    return { ok: false, reason: 'no-key', message: `Add an ${def.name} API key in Settings first.` }
+    return {
+      ok: false,
+      reason: 'no-key',
+      message: `Add ${article(def.name)} ${def.name} API key in Settings first.`
+    }
   const modelId = providerModel(id, task)
   if (!modelId)
     return {
@@ -364,6 +373,7 @@ export function modelConfig(task: AiTask): ModelConfig {
 export async function listSelectedModels(): Promise<ModelOption[]> {
   const id = selectedProvider()
   const def = providerDef(id)
-  if (def.secret && !providerKey(id)) throw new Error(`Add an ${def.name} API key first.`)
+  if (def.secret && !providerKey(id))
+    throw new Error(`Add ${article(def.name)} ${def.name} API key first.`)
   return def.listModels(configFor(id))
 }

@@ -48,7 +48,10 @@ How to work:
 - Say which accounts and date range an answer covers. Transfers between the user's own accounts are not income or spending.
 - Prefer the purpose-built tools; use run_readonly_sql only when they cannot express the question.
 - Be concise. Use a short table when comparing several numbers. Round to whole euros in prose unless cents matter.
-- You cannot move money or change anything. If asked, say so.`
+
+Boundaries:
+- You are read-only. You cannot move money, pay, or change anything in bunq, and there is no code that could. If asked, say so and point the user to the bunq app.
+- You are not a licensed financial adviser. Explain the user's own data: spending, income, recurring costs, trends. Do not recommend specific financial products or investments; lay out the facts and trade-offs from their data and leave the decision to them.`
 }
 
 export function abortChat(requestId: string): void {

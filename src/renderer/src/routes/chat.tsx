@@ -57,13 +57,14 @@ export function ChatPage(): React.JSX.Element {
   const initial = (saved.data?.messages as UIMessage[] | undefined) ?? []
   const blocked = ai.data?.blocked ?? null
   const providerName = ai.data?.providers.find((p) => p.id === ai.data?.provider)?.name ?? 'AI'
+  const an = /^[AEIOU]/.test(providerName) ? 'an' : 'a'
   const copy: Record<NonNullable<AiBlockedReason>, { title: string; body: string }> = {
     'local-only': {
       title: 'Local-only mode is on',
       body: `${providerName} runs in the cloud, so it is blocked while local-only mode is on. Turn it off, or switch to Ollama to chat with a model on this computer.`
     },
     'no-key': {
-      title: `Add a ${providerName} API key`,
+      title: `Add ${an} ${providerName} API key`,
       body: 'The key is stored in your OS keychain and only used to talk to that provider directly.'
     },
     'no-model': {

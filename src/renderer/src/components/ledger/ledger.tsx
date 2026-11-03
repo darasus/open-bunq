@@ -94,12 +94,9 @@ export function Ledger({
   const hasFilter = filters.search || filters.category
 
   return (
-    <section className="animate-fade-up [animation-delay:120ms]">
+    <section className="animate-fade-in">
+      {/* The overview's Transactions tab carries the title and count; this row is the filters. */}
       <div className="flex h-10 items-center gap-3 border-b border-border/60">
-        <h2 className="text-[13px] font-medium tracking-tight">Transactions</h2>
-        <span className="num text-xs text-muted-foreground">
-          {loading ? '' : `${total.toLocaleString('nl-NL')}`}
-        </span>
         <div className="ml-auto flex items-center gap-2">
           <label className="group flex h-7 w-60 items-center gap-2 rounded-md border border-transparent px-2 text-xs transition-colors focus-within:border-input focus-within:bg-input/20 hover:bg-accent/60">
             <Search className="size-3.5 shrink-0 text-muted-foreground" />

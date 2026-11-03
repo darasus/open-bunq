@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { CalendarClock, FileText } from 'lucide-react'
 import type { AnalysisScope, TransactionRow } from '@shared/ipc'
 import { Ledger } from '@/components/ledger/ledger'
 import { DEFAULT_FILTERS, periodRange, type LedgerFilters } from '@/components/ledger/filters'
 import { TransactionPanel } from '@/components/ledger/transaction-panel'
 import { NotConnected } from '@/components/not-connected'
-import { Breakdown } from '@/components/overview/breakdown'
+import { RecurringView, SpendingView } from '@/components/overview/breakdown'
 import { Hero, type Range } from '@/components/overview/hero'
+import { InsightsView } from '@/components/overview/insights-view'
 import { StatsStrip } from '@/components/overview/stats-strip'
+import { TabBar } from '@/components/overview/tab-bar'
 import { Button } from '@/components/ui/button'
 import {
   monthKey,
@@ -29,6 +32,7 @@ import {
 } from '@/hooks/use-sync'
 import { useTransactions } from '@/hooks/use-transactions'
 import { isTyping } from '@/lib/utils'
+import type { OverviewTab } from '../router'
 
 export function OverviewPage(): React.JSX.Element {
   const { account, scope } = useSearch({ from: '/' })
@@ -45,6 +49,8 @@ function Overview({
   accountId?: number
   scope?: 'personal' | 'business'
 }): React.JSX.Element {
+  const { tab = 'transactions' } = useSearch({ from: '/' })
+  const navigate = useNavigate({ from: '/' })
   const status = useBunqStatus()
   const progress = useSyncProgress()
   const sync = useSyncNow()
@@ -110,7 +116,7 @@ function Overview({
         else setSelectedId(undefined)
         return
       }
-      if (isTyping(event.target)) return
+      if (isTyping(event.target) || tab !== 'transactions') return
       switch (event.key) {
         case 'j':
         case 'ArrowDown':
@@ -130,7 +136,7 @@ function Overview({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [step])
+  }, [step, tab])
 
   const syncing = status.data?.syncing || sync.isPending || isSyncActive(progress)
 
@@ -140,14 +146,26 @@ function Overview({
 
   if (!status.data.connected) return <NotConnected />
 
+  const selectTab = (next: OverviewTab): void => {
+    void navigate({ to: '/', search: (prev) => ({ ...prev, tab: next }) })
+  }
+  // Picking a merchant or category anywhere shows its transactions.
   const pickCounterparty = (name: string): void => {
     setFilters({ search: name, category: undefined, period: 'all' })
     setSelectedId(undefined)
+    selectTab('transactions')
   }
   const pickCategory = (id: string | undefined): void => {
     setFilters({ search: '', category: id, period: 'month' })
     setSelectedId(undefined)
+    if (id) selectTab('transactions')
   }
+  const tabs: { value: OverviewTab; label: string; count?: number | null }[] = [
+    { value: 'transactions', label: 'Transactions', count: transactions.total ?? null },
+    { value: 'spending', label: 'Spending' },
+    { value: 'recurring', label: 'Recurring', count: recurring.data?.length ?? null },
+    { value: 'insights', label: 'Insights', count: insights.data?.length ?? null }
+  ]
   const select = (tx: TransactionRow): void => {
     setSelectedId((current) => (current === tx.id ? undefined : tx.id))
   }
@@ -166,55 +184,81 @@ function Overview({
             range={range}
             onRange={setRange}
           />
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" asChild>
-              <Link to="/forecast" search={{ account: accountId, scope }}>
-                Upcoming bills
-              </Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link to="/briefs" search={{ account: accountId, scope }}>
-                Review this month
-              </Link>
-            </Button>
-          </div>
           <StatsStrip
             months={monthly.data ?? []}
             recurring={recurring.data ?? []}
             currency={currency}
           />
-          <Breakdown
-            months={monthly.data ?? []}
-            categories={categories.data ?? []}
-            merchants={top.data ?? []}
-            recurring={recurring.data ?? []}
-            insights={insights.data ?? []}
-            monthTitle={monthLabel(thisMonth, 'long')}
-            currency={currency}
-            activeCategory={filters.category}
-            activeSearch={filters.search}
-            onCategory={pickCategory}
-            onCounterparty={pickCounterparty}
-          />
-          <Ledger
-            rows={rows}
-            total={transactions.total}
-            accounts={active}
-            showAccount={!selectedAccount}
-            currency={currency}
-            filters={filters}
-            onFilters={(next) => {
-              setFilters(next)
-              setSelectedId(undefined)
-            }}
-            selectedId={selectedId}
-            onSelect={select}
-            syncing={Boolean(syncing)}
-            loading={transactions.isLoading}
-            fetchingMore={transactions.isFetchingNextPage}
-            hasMore={transactions.hasNextPage}
-            onMore={() => void transactions.fetchNextPage()}
-          />
+          <div>
+            <TabBar
+              value={tab}
+              onChange={selectTab}
+              tabs={tabs}
+              actions={
+                <>
+                  <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
+                    <Link to="/forecast" search={{ account: accountId, scope }}>
+                      <CalendarClock className="size-3.5" strokeWidth={1.75} />
+                      Upcoming bills
+                    </Link>
+                  </Button>
+                  <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
+                    <Link to="/briefs" search={{ account: accountId, scope }}>
+                      <FileText className="size-3.5" strokeWidth={1.75} />
+                      Review this month
+                    </Link>
+                  </Button>
+                </>
+              }
+            />
+            {/* Keyed so each screen mounts fresh and plays its entrance. */}
+            <div key={tab}>
+              {tab === 'transactions' ? (
+                <div className="pt-2">
+                  <Ledger
+                    rows={rows}
+                    total={transactions.total}
+                    accounts={active}
+                    showAccount={!selectedAccount}
+                    currency={currency}
+                    filters={filters}
+                    onFilters={(next) => {
+                      setFilters(next)
+                      setSelectedId(undefined)
+                    }}
+                    selectedId={selectedId}
+                    onSelect={select}
+                    syncing={Boolean(syncing)}
+                    loading={transactions.isLoading}
+                    fetchingMore={transactions.isFetchingNextPage}
+                    hasMore={transactions.hasNextPage}
+                    onMore={() => void transactions.fetchNextPage()}
+                  />
+                </div>
+              ) : tab === 'spending' ? (
+                <SpendingView
+                  months={monthly.data ?? []}
+                  categories={categories.data ?? []}
+                  merchants={top.data ?? []}
+                  monthTitle={monthLabel(thisMonth, 'long')}
+                  currency={currency}
+                  activeCategory={filters.category}
+                  activeSearch={filters.search}
+                  onCategory={pickCategory}
+                  onCounterparty={pickCounterparty}
+                />
+              ) : tab === 'recurring' ? (
+                <RecurringView
+                  recurring={recurring.data ?? []}
+                  currency={currency}
+                  activeSearch={filters.search}
+                  onCounterparty={pickCounterparty}
+                />
+              ) : (
+                <InsightsView insights={insights.data ?? []} />
+              )}
+            </div>
+          </div>
         </div>
       </div>
       {selected ? (
