@@ -13,9 +13,8 @@ export type StoredSettingKey =
   | 'ai.ollamaUrl'
   | `ai.model.${AiProviderId}`
   | `ai.categorizationModel.${AiProviderId}`
-  /** Chat model chosen before per-provider settings existed. */
+  /** Chat and categorization models chosen before other providers existed. */
   | 'ai.model'
-  /** Categorization model chosen before per-provider settings existed. */
   | 'ai.categorizationModel'
 
 export function getSetting(key: StoredSettingKey): string | null {

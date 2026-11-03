@@ -5,7 +5,7 @@ import { CATEGORIES, CATEGORY_IDS, type CategoryId } from '../shared/categories'
 import { getDb } from './db'
 import { categoryRule, counterparty } from './db/schema'
 import { matchesCategoryRule } from './category-rules'
-import { modelConfig, resolveModel } from './ai/providers'
+import { resolveModel } from './ai/providers'
 
 /**
  * Categorisation happens in three layers, cheapest first:
@@ -472,14 +472,14 @@ export async function aiCategorize(
   limit = 2000
 ): Promise<{ categorized: number; skipped: string | null }> {
   if (running) return { categorized: 0, skipped: 'already running' }
-  const ready = resolveModel('categorization')
-  if (!ready.ok) {
+  const resolved = resolveModel('categorization')
+  if (!resolved.ok) {
     const skipped = {
       'local-only': 'local-only mode',
       'no-key': 'no API key',
       'no-model': 'no model'
     }
-    return { categorized: 0, skipped: skipped[ready.reason] }
+    return { categorized: 0, skipped: skipped[resolved.reason] }
   }
 
   running = true
@@ -506,7 +506,7 @@ export async function aiCategorize(
     for (let i = 0; i < pending.length; i += BATCH) {
       const names = pending.slice(i, i + BATCH)
       const { object } = await generateObject({
-        ...modelConfig('categorization'),
+        ...resolved.config,
         schema,
         system: `You classify bank counterparty names from a Dutch bank account into spending categories. Use exactly one category id per name from this list:\n${taxonomy}\nPersonal names of people are usually "other" unless clearly a landlord (housing) or employer (income). Return every input name exactly as given.`,
         prompt: `Classify these counterparty names:\n${names.map((n) => `- ${n}`).join('\n')}`

@@ -1,14 +1,8 @@
-import {
-  convertToModelMessages,
-  stepCountIs,
-  streamText,
-  type LanguageModel,
-  type UIMessage
-} from 'ai'
+import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from 'ai'
 import type { ChatEvent } from '../../shared/ipc'
 import { saveChat } from '../chats'
 import { listAccounts } from '../queries'
-import { resolveModel } from './providers'
+import { modelConfig, type ModelConfig } from './providers'
 import { tools } from './tools'
 
 /**
@@ -84,16 +78,10 @@ export async function streamChat(
   chatId: string,
   messages: UIMessage[],
   send: (event: ChatEvent) => void,
-  model?: LanguageModel
+  /** Tests pass a scripted model; the app resolves the selected provider's chat model. */
+  config: ModelConfig = modelConfig('chat')
 ): Promise<void> {
   if (turns.has(chatId)) throw new Error('A reply is still being written in this chat.')
-  // Tests pass a scripted model; the app always resolves the one picked in Settings.
-  let options: Parameters<typeof streamText>[0]['providerOptions'] = {}
-  if (!model) {
-    const resolved = resolveModel('chat')
-    if (!resolved.ok) throw new Error(resolved.message)
-    ;({ model, providerOptions: options } = resolved)
-  }
 
   // Save the question before anything streams, so it survives whatever happens next.
   const title = titleFrom(messages)
@@ -113,13 +101,12 @@ export async function streamChat(
 
   try {
     const result = streamText({
-      model,
+      ...config,
       system: systemPrompt(),
       messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
       tools,
       stopWhen: stepCountIs(10),
-      abortSignal: turn.controller.signal,
-      providerOptions: options
+      abortSignal: turn.controller.signal
     })
 
     for await (const chunk of result.toUIMessageStream({

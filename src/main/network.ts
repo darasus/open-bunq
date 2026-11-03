@@ -33,6 +33,7 @@ const AI_HOSTS = new Set(PROVIDERS.flatMap((p) => p.hosts))
 export class BlockedRequestError extends Error {
   constructor(host: string, reason: string) {
     super(`Blocked request to ${host}: ${reason}`)
+    this.name = 'BlockedRequestError'
   }
 }
 

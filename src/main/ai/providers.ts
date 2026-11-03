@@ -2,15 +2,9 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogle } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import type { LanguageModel, streamText } from 'ai'
+import type { streamText } from 'ai'
 import { is } from '@electron-toolkit/utils'
-import type {
-  AiBlockedReason,
-  AiProviderId,
-  AiProviderInfo,
-  AiTask,
-  ModelOption
-} from '../../shared/ipc'
+import type { AiProviderId, AiProviderInfo, AiTask, ModelOption } from '../../shared/ipc'
 import { getSecret, type SecretKey } from '../keychain'
 import { getSetting } from '../settings'
 
@@ -19,12 +13,15 @@ import { getSetting } from '../settings'
  * on this computer. Only the selected provider's host is on the network allow-list (see
  * network.ts), and model lists are fetched live so they never go stale.
  *
- * One provider serves every AI feature. It has a model for chat and briefs, and a model for
- * categorization, which only ever sees counterparty names and can be a cheaper one.
+ * Two tasks share the provider: `chat` (the chat and monthly briefs) and `categorization`
+ * (counterparty names only). Each has its own model per provider.
  */
 
 export const DEFAULT_OLLAMA_URL = 'http://localhost:11434'
-export const DEFAULT_PROVIDER: AiProviderId = 'openai'
+
+export type ProviderConfig = { apiKey: string; baseUrl: string }
+/** What `streamText` / `generateObject` need to talk to the chosen model. */
+export type ModelConfig = Pick<Parameters<typeof streamText>[0], 'model' | 'providerOptions'>
 
 type ProviderDef = {
   id: AiProviderId
@@ -32,8 +29,6 @@ type ProviderDef = {
   description: string
   local: boolean
   secret: SecretKey | null
-  /** Key saved before other providers existed, read when the current one is missing. */
-  legacySecret: SecretKey | null
   /** Development only: read this environment variable when no key is stored. */
   devEnv: string | null
   keyPlaceholder: string
@@ -41,13 +36,9 @@ type ProviderDef = {
   /** Hosts this provider talks to. Ollama's comes from its configured URL instead. */
   hosts: string[]
   suggested: ModelOption[]
-  defaultModel: string | null
-  /** Falls back to the chat model when null. */
-  defaultCategorizationModel: string | null
-  /** Recognises a model id saved by the single-list model picker of earlier versions. */
-  ownsLegacyModel: (modelId: string) => boolean
-  create: (config: { apiKey: string; baseUrl: string }, modelId: string) => LanguageModel
-  listModels: (config: { apiKey: string; baseUrl: string }) => Promise<ModelOption[]>
+  defaults: Record<AiTask, string | null>
+  create: (config: ProviderConfig, modelId: string, task: AiTask) => ModelConfig
+  listModels: (config: ProviderConfig) => Promise<ModelOption[]>
 }
 
 async function getJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
@@ -60,18 +51,58 @@ async function getJson<T>(url: string, headers: Record<string, string> = {}): Pr
 
 const byName = (a: ModelOption, b: ModelOption): number => a.name.localeCompare(b.name)
 
-/** OpenAI's list includes embeddings, audio and image models the app cannot use. */
+/** OpenAI's list includes embeddings, audio and image models the chat cannot use. */
 const OPENAI_NON_CHAT =
   /(embedding|tts|whisper|dall-e|image|audio|realtime|transcribe|moderation|search|computer-use|codex|instruct|babbage|davinci)/
+/** Only reasoning models accept a reasoning effort; others reject the parameter outright. */
+const OPENAI_REASONING = /^(gpt-5|o\d)/
 
 export const PROVIDERS: ProviderDef[] = [
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    description: 'GPT models. Luna is fast and cheap for both tasks.',
+    local: false,
+    secret: 'ai.openai.apiKey',
+    devEnv: 'OPENAI_API_KEY',
+    keyPlaceholder: 'sk-…',
+    keyUrl: 'https://platform.openai.com/api-keys',
+    hosts: ['api.openai.com'],
+    suggested: [
+      {
+        id: 'gpt-5.6-luna',
+        name: 'GPT-5.6 Luna',
+        note: 'Fast, low-cost analysis and categorization'
+      }
+    ],
+    defaults: { chat: 'gpt-5.6-luna', categorization: 'gpt-5.6-luna' },
+    create: ({ apiKey }, modelId, task) => ({
+      model: createOpenAI({ apiKey }).responses(modelId),
+      providerOptions: {
+        openai: {
+          store: false,
+          ...(OPENAI_REASONING.test(modelId)
+            ? { reasoningEffort: task === 'chat' ? 'medium' : 'low' }
+            : {})
+        }
+      }
+    }),
+    listModels: async ({ apiKey }) => {
+      const body = await getJson<{ data?: { id: string }[] }>('https://api.openai.com/v1/models', {
+        Authorization: `Bearer ${apiKey}`
+      })
+      return (body.data ?? [])
+        .filter((m) => /^(gpt-|o\d|chatgpt-)/.test(m.id) && !OPENAI_NON_CHAT.test(m.id))
+        .map((m) => ({ id: m.id, name: m.id }))
+        .sort(byName)
+    }
+  },
   {
     id: 'anthropic',
     name: 'Anthropic',
     description: 'Claude models, with visible reasoning.',
     local: false,
-    secret: 'ai.key.anthropic',
-    legacySecret: 'ai.apiKey',
+    secret: 'ai.apiKey',
     devEnv: 'ANTHROPIC_API_KEY',
     keyPlaceholder: 'sk-ant-…',
     keyUrl: 'https://console.anthropic.com',
@@ -84,12 +115,18 @@ export const PROVIDERS: ProviderDef[] = [
         note: 'Most capable, slower and pricier'
       },
       { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', note: 'Fast and capable' },
-      { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', note: 'Cheapest' }
+      { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', note: 'Low-cost categorization' }
     ],
-    defaultModel: 'claude-opus-5',
-    defaultCategorizationModel: 'claude-haiku-4-5',
-    ownsLegacyModel: (id) => id.startsWith('claude-'),
-    create: ({ apiKey }, modelId) => createAnthropic({ apiKey })(modelId),
+    defaults: { chat: 'claude-opus-5', categorization: 'claude-haiku-4-5' },
+    // Claude models from 4.6 on take adaptive thinking; ask for a readable summary so the chat
+    // can show it. Haiku 4.5 predates adaptive thinking, and categorization needs no thinking.
+    create: ({ apiKey }, modelId, task): ModelConfig => ({
+      model: createAnthropic({ apiKey })(modelId),
+      providerOptions:
+        task === 'chat' && !modelId.startsWith('claude-haiku')
+          ? { anthropic: { thinking: { type: 'adaptive', display: 'summarized' } } }
+          : {}
+    }),
     listModels: async ({ apiKey }) => {
       const body = await getJson<{ data?: { id: string; display_name?: string }[] }>(
         'https://api.anthropic.com/v1/models?limit=100',
@@ -100,47 +137,18 @@ export const PROVIDERS: ProviderDef[] = [
     }
   },
   {
-    id: 'openai',
-    name: 'OpenAI',
-    description: 'GPT models, including the low-cost Luna.',
-    local: false,
-    secret: 'ai.key.openai',
-    legacySecret: 'ai.openai.apiKey',
-    devEnv: 'OPENAI_API_KEY',
-    keyPlaceholder: 'sk-…',
-    keyUrl: 'https://platform.openai.com/api-keys',
-    hosts: ['api.openai.com'],
-    suggested: [{ id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', note: 'Fast, low-cost analysis' }],
-    defaultModel: 'gpt-5.6-luna',
-    defaultCategorizationModel: 'gpt-5.6-luna',
-    ownsLegacyModel: (id) => id.startsWith('gpt-'),
-    create: ({ apiKey }, modelId) => createOpenAI({ apiKey }).responses(modelId),
-    listModels: async ({ apiKey }) => {
-      const body = await getJson<{ data?: { id: string }[] }>('https://api.openai.com/v1/models', {
-        Authorization: `Bearer ${apiKey}`
-      })
-      return (body.data ?? [])
-        .filter((m) => /^(gpt-|o\d|chatgpt-)/.test(m.id) && !OPENAI_NON_CHAT.test(m.id))
-        .map((m) => ({ id: m.id, name: m.id }))
-        .sort(byName)
-    }
-  },
-  {
     id: 'google',
     name: 'Google',
     description: 'Gemini models.',
     local: false,
     secret: 'ai.key.google',
-    legacySecret: null,
     devEnv: 'GOOGLE_GENERATIVE_AI_API_KEY',
     keyPlaceholder: 'AIza…',
     keyUrl: 'https://aistudio.google.com/apikey',
     hosts: ['generativelanguage.googleapis.com'],
     suggested: [],
-    defaultModel: null,
-    defaultCategorizationModel: null,
-    ownsLegacyModel: () => false,
-    create: ({ apiKey }, modelId) => createGoogle({ apiKey })(modelId),
+    defaults: { chat: null, categorization: null },
+    create: ({ apiKey }, modelId) => ({ model: createGoogle({ apiKey })(modelId) }),
     listModels: async ({ apiKey }) => {
       const body = await getJson<{
         models?: { name: string; displayName?: string; supportedGenerationMethods?: string[] }[]
@@ -166,21 +174,19 @@ export const PROVIDERS: ProviderDef[] = [
     description: 'Hundreds of models from many labs with one key.',
     local: false,
     secret: 'ai.key.openrouter',
-    legacySecret: null,
     devEnv: 'OPENROUTER_API_KEY',
     keyPlaceholder: 'sk-or-…',
     keyUrl: 'https://openrouter.ai/keys',
     hosts: ['openrouter.ai'],
     suggested: [],
-    defaultModel: null,
-    defaultCategorizationModel: null,
-    ownsLegacyModel: () => false,
-    create: ({ apiKey }, modelId) =>
-      createOpenAICompatible({
+    defaults: { chat: null, categorization: null },
+    create: ({ apiKey }, modelId) => ({
+      model: createOpenAICompatible({
         name: 'openrouter',
         baseURL: 'https://openrouter.ai/api/v1',
         apiKey
-      })(modelId),
+      })(modelId)
+    }),
     listModels: async () => {
       const body = await getJson<{
         data?: { id: string; name?: string; supported_parameters?: string[] }[]
@@ -198,17 +204,15 @@ export const PROVIDERS: ProviderDef[] = [
     description: 'Models running on this computer. Nothing leaves the machine.',
     local: true,
     secret: null,
-    legacySecret: null,
     devEnv: null,
     keyPlaceholder: '',
     keyUrl: 'https://ollama.com',
     hosts: [],
     suggested: [],
-    defaultModel: null,
-    defaultCategorizationModel: null,
-    ownsLegacyModel: () => false,
-    create: ({ baseUrl }, modelId) =>
-      createOpenAICompatible({ name: 'ollama', baseURL: `${baseUrl}/v1` })(modelId),
+    defaults: { chat: null, categorization: null },
+    create: ({ baseUrl }, modelId) => ({
+      model: createOpenAICompatible({ name: 'ollama', baseURL: `${baseUrl}/v1` })(modelId)
+    }),
     listModels: async ({ baseUrl }) => {
       const body = await getJson<{ models?: { name: string }[] }>(`${baseUrl}/api/tags`)
       return (body.models ?? []).map((m) => ({ id: m.name, name: m.name })).sort(byName)
@@ -220,7 +224,7 @@ export function isProviderId(value: unknown): value is AiProviderId {
   return PROVIDERS.some((p) => p.id === value)
 }
 
-export function isAiTask(value: unknown): value is AiTask {
+export function isTask(value: unknown): value is AiTask {
   return value === 'chat' || value === 'categorization'
 }
 
@@ -228,16 +232,31 @@ export function providerDef(id: AiProviderId): ProviderDef {
   return PROVIDERS.find((p) => p.id === id)!
 }
 
+/** The provider a model id chosen before providers were selectable belongs to. */
+function legacyProviderOf(modelId: string | null): AiProviderId | null {
+  if (!modelId) return null
+  if (modelId.startsWith('claude-')) return 'anthropic'
+  if (/^(gpt-|o\d|chatgpt-)/.test(modelId)) return 'openai'
+  return null
+}
+
+/**
+ * The selected provider. Installs from before the selector exist too: they keep whatever
+ * their chat model implied, and an Anthropic key alone still means Anthropic. Everyone
+ * else starts on OpenAI, whose Luna default is cheap for both tasks.
+ */
 export function selectedProvider(): AiProviderId {
   const stored = getSetting('ai.provider')
   if (isProviderId(stored)) return stored
-  // Installs from before the provider choice: follow the chat model they picked, then
-  // whichever key they saved.
-  const legacy = getSetting('ai.model')
-  const owner = legacy ? PROVIDERS.find((p) => p.ownsLegacyModel(legacy)) : undefined
-  if (owner) return owner.id
-  if (!getSecret('ai.openai.apiKey') && getSecret('ai.apiKey')) return 'anthropic'
-  return DEFAULT_PROVIDER
+  return (
+    legacyProviderOf(getSetting('ai.model')) ??
+    (getSecret('ai.apiKey') !== null ? 'anthropic' : 'openai')
+  )
+}
+
+/** "an OpenAI key", "a Google key". */
+function article(name: string): string {
+  return /^[AEIOU]/.test(name) ? 'an' : 'a'
 }
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -266,48 +285,32 @@ export function ollamaUrl(): string {
   }
 }
 
-/** Whether a key is saved in the keychain, ignoring the development environment fallback. */
-export function hasStoredKey(id: AiProviderId): boolean {
-  const def = providerDef(id)
-  if (!def.secret) return false
-  return (
-    getSecret(def.secret) !== null ||
-    (def.legacySecret ? getSecret(def.legacySecret) : null) !== null
-  )
-}
-
 export function providerKey(id: AiProviderId): string | null {
   const def = providerDef(id)
   if (!def.secret) return null
-  const stored = getSecret(def.secret) ?? (def.legacySecret ? getSecret(def.legacySecret) : null)
-  // In development only, fall back to the shell's environment so AI features can be tried
+  const stored = getSecret(def.secret)
+  // In development only, fall back to the shell's environment so the chat can be tried
   // without pasting a key. Packaged builds never read the environment.
   return stored ?? (is.dev && def.devEnv ? process.env[def.devEnv] || null : null)
 }
 
-/** A model saved by an earlier version, if it belongs to this provider. */
-function legacyModel(id: AiProviderId, key: 'ai.model' | 'ai.categorizationModel'): string | null {
-  const saved = getSetting(key)
-  return saved && providerDef(id).ownsLegacyModel(saved) ? saved : null
-}
-
-export function providerModel(id: AiProviderId, task: AiTask = 'chat'): string | null {
-  const def = providerDef(id)
-  if (task === 'chat') {
-    return getSetting(`ai.model.${id}`) ?? legacyModel(id, 'ai.model') ?? def.defaultModel
-  }
-  return (
-    getSetting(`ai.categorizationModel.${id}`) ??
-    legacyModel(id, 'ai.categorizationModel') ??
-    def.defaultCategorizationModel ??
-    providerModel(id, 'chat')
-  )
+export function providerModel(id: AiProviderId, task: AiTask): string | null {
+  const own = getSetting(task === 'chat' ? `ai.model.${id}` : `ai.categorizationModel.${id}`)
+  if (own) return own
+  const legacy = getSetting(task === 'chat' ? 'ai.model' : 'ai.categorizationModel')
+  if (legacy && legacyProviderOf(legacy) === id) return legacy
+  return providerDef(id).defaults[task]
 }
 
 /** Hosts the selected provider may reach. Ollama's is its configured local origin. */
 export function selectedProviderHosts(): string[] {
   const id = selectedProvider()
   return id === 'ollama' ? [ollamaUrl()] : providerDef(id).hosts
+}
+
+/** Whether local-only mode blocks the selected provider. Ollama never leaves the machine. */
+export function localOnlyBlocks(): boolean {
+  return getSetting('ai.localOnly') === 'true' && !providerDef(selectedProvider()).local
 }
 
 export function providerInfo(): AiProviderInfo[] {
@@ -326,48 +329,19 @@ export function providerInfo(): AiProviderInfo[] {
   }))
 }
 
-function configFor(id: AiProviderId): { apiKey: string; baseUrl: string } {
+function configFor(id: AiProviderId): ProviderConfig {
   return { apiKey: providerKey(id) ?? '', baseUrl: ollamaUrl() }
 }
 
-type ProviderOptions = Parameters<typeof streamText>[0]['providerOptions']
-
-/**
- * Claude models from 4.6 on take adaptive thinking; ask for a readable summary so the chat
- * can show it. Haiku 4.5 predates adaptive thinking. OpenAI must not keep the conversation
- * (`store: false`); categorization asks for less reasoning. Other providers use their defaults.
- */
-export function providerOptions(
-  provider: AiProviderId,
-  modelId: string,
-  task: AiTask
-): ProviderOptions {
-  if (provider === 'openai')
-    return { openai: { store: false, reasoningEffort: task === 'chat' ? 'medium' : 'low' } }
-  if (provider !== 'anthropic' || task !== 'chat' || modelId.startsWith('claude-haiku')) return {}
-  return { anthropic: { thinking: { type: 'adaptive', display: 'summarized' } } }
-}
-
-/** "an OpenAI key", "a Google key". */
-function article(name: string): string {
-  return /^[AEIOU]/.test(name) ? 'an' : 'a'
-}
-
 export type ResolvedModel =
-  | {
-      ok: true
-      provider: AiProviderId
-      modelId: string
-      model: LanguageModel
-      providerOptions: ProviderOptions
-    }
-  | { ok: false; reason: NonNullable<AiBlockedReason>; message: string }
+  | { ok: true; provider: AiProviderId; modelId: string; config: ModelConfig }
+  | { ok: false; reason: 'local-only' | 'no-key' | 'no-model'; message: string }
 
 /** The model a task should use, or an explanation of what is missing. */
 export function resolveModel(task: AiTask): ResolvedModel {
   const id = selectedProvider()
   const def = providerDef(id)
-  if (!def.local && getSetting('ai.localOnly') === 'true')
+  if (localOnlyBlocks())
     return {
       ok: false,
       reason: 'local-only',
@@ -384,24 +358,16 @@ export function resolveModel(task: AiTask): ResolvedModel {
     return {
       ok: false,
       reason: 'no-model',
-      message: `Pick ${article(def.name)} ${def.name} model in Settings.`
+      message: `Pick a ${def.name} ${task === 'chat' ? 'chat' : 'categorization'} model in Settings.`
     }
-  return {
-    ok: true,
-    provider: id,
-    modelId,
-    model: def.create(configFor(id), modelId),
-    providerOptions: providerOptions(id, modelId, task)
-  }
+  return { ok: true, provider: id, modelId, config: def.create(configFor(id), modelId, task) }
 }
 
-/** The model and options for `streamText` or `generateObject`. Throws what is missing. */
-export function modelConfig(
-  task: AiTask
-): Pick<Parameters<typeof streamText>[0], 'model' | 'providerOptions'> {
+/** Like `resolveModel`, for callers that cannot do anything useful without a model. */
+export function modelConfig(task: AiTask): ModelConfig {
   const resolved = resolveModel(task)
   if (!resolved.ok) throw new Error(resolved.message)
-  return { model: resolved.model, providerOptions: resolved.providerOptions }
+  return resolved.config
 }
 
 export async function listSelectedModels(): Promise<ModelOption[]> {

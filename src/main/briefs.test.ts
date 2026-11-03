@@ -51,10 +51,8 @@ beforeEach(() => {
   vi.setSystemTime(now)
   vi.stubEnv('OPENAI_API_KEY', '')
   vi.stubEnv('ANTHROPIC_API_KEY', '')
-  setSecret('ai.key.openai', 'sk-openai-testing-key-1234567')
+  setSecret('ai.openai.apiKey', 'sk-openai-testing-key-1234567')
   setSetting('ai.provider', 'openai')
-  setSetting('ai.model.openai', 'gpt-5.6-luna')
-  setSetting('ai.categorizationModel.openai', 'gpt-5.6-luna')
   seedAccount({ id: 1, name: 'PRIVATE ACCOUNT', backfillDone: true, lastSyncedAt: now.getTime() })
   seedTransaction({
     id: 987654,
@@ -104,7 +102,7 @@ describe('saved financial briefs', () => {
     expect(listBriefs()).toHaveLength(1)
   })
   it('honors the selected Anthropic analysis provider', async () => {
-    setSecret('ai.key.anthropic', 'sk-ant-testing-key-1234567')
+    setSecret('ai.apiKey', 'sk-ant-testing-key-1234567')
     setSetting('ai.provider', 'anthropic')
     setSetting('ai.model.anthropic', 'claude-haiku-4-5')
     fetchMock.mockImplementationOnce(async () =>
@@ -157,7 +155,7 @@ describe('saved financial briefs', () => {
     setSetting('ai.localOnly', 'false')
     deleteAllSecrets()
     await expect(generateBrief(input)).rejects.toThrow('API key')
-    setSecret('ai.key.openai', 'sk-openai-testing-key-1234567')
+    setSecret('ai.openai.apiKey', 'sk-openai-testing-key-1234567')
     await expect(generateBrief({ month: '2025-01', scope: {} })).rejects.toThrow('No transactions')
     expect(fetchMock).not.toHaveBeenCalled()
   })

@@ -1,5 +1,8 @@
 out
 dist
+release
+drizzle
+.claude
 pnpm-lock.yaml
 LICENSE.md
 tsconfig.json

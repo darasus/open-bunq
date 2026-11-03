@@ -6,9 +6,8 @@ import { ConnectBunqCard } from '@/components/connect-bunq-card'
 import { WipeEverythingButton } from '@/components/danger-zone'
 import { Page } from '@/components/section'
 import { SettingsCard, SettingsHeader, SettingsRow } from '@/components/settings'
-import { UpdatesRow } from '@/components/updates-card'
+import { UpdatesRows } from '@/components/updates-card'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import type { SettingsTab } from '../router'
 
 const TABS: { id: SettingsTab; label: string; icon: typeof Plug }[] = [
@@ -38,7 +37,7 @@ export function SettingsPage(): React.JSX.Element {
         ))}
       </nav>
       <Page className="animate-fade-in" key={tab}>
-        <div className={cn('w-full pb-4')}>
+        <div className="w-full pb-4">
           {tab === 'connection' ? <ConnectBunqCard /> : null}
           {tab === 'ai' ? <AiSettingsCard /> : null}
           {tab === 'app' ? <AppSettings /> : null}
@@ -72,12 +71,12 @@ function AppSettings(): React.JSX.Element {
         </SettingsRow>
       </SettingsCard>
       <SettingsCard title="Updates">
-        <UpdatesRow version={info.data?.version ?? ''} />
+        <UpdatesRows version={info.data?.version ?? ''} />
       </SettingsCard>
       <SettingsCard title="Danger zone" tone="destructive">
         <SettingsRow
           label="Wipe everything"
-          description="Removes the bunq keys, the AI keys, all synced data, briefs and every chat from this computer, then restarts the app. You will be asked to confirm."
+          description="Removes the bunq keys, the AI keys, all synced data and every chat from this computer, then restarts the app. You will be asked to confirm."
         >
           <WipeEverythingButton hint={false} />
         </SettingsRow>

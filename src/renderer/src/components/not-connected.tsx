@@ -10,7 +10,7 @@ import {
   EmptyTitle
 } from '@/components/ui/empty'
 
-/** Full-page prompt shown on data pages until bunq is connected. */
+/** Full-page prompt shown on data pages until a bunq API key is connected. */
 export function NotConnected(): React.JSX.Element {
   return (
     <div className="flex flex-1 items-center justify-center p-8">
@@ -26,7 +26,9 @@ export function NotConnected(): React.JSX.Element {
         </EmptyHeader>
         <EmptyContent>
           <Button asChild size="sm">
-            <Link to="/settings">Connect bunq</Link>
+            <Link to="/settings" search={{ tab: 'connection' }}>
+              Connect bunq
+            </Link>
           </Button>
         </EmptyContent>
       </Empty>

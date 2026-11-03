@@ -308,7 +308,7 @@ export function CategoriesPage(): React.JSX.Element {
 
   return (
     <Page>
-      <div className="mx-auto flex max-w-[1180px] flex-col gap-5">
+      <div className="flex flex-col gap-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-xl font-semibold tracking-tight">Category review</h1>
@@ -372,7 +372,9 @@ export function CategoriesPage(): React.JSX.Element {
           <p className="text-xs text-muted-foreground">
             {ai.data.categorizationBlocked === 'local-only'
               ? 'Local-only mode is on. Review and saved rules still work offline.'
-              : 'Set up an AI provider and categorization model in Settings to get AI suggestions. Review and rules work offline.'}
+              : ai.data.categorizationBlocked === 'no-model'
+                ? 'Pick a categorization model in Settings to get AI suggestions. Review and rules work offline.'
+                : 'Add a key for your AI provider in Settings to get AI suggestions. Review and rules work offline.'}
           </p>
         ) : null}
         {error ? (

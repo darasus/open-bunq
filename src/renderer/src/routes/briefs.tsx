@@ -164,11 +164,13 @@ function BriefPage({
   })
   const data = report.data
   const ready = ai.data?.blocked === null
-  const provider = ai.data?.providers.find((p) => p.id === ai.data?.provider)
-  const selectedModel =
-    provider?.suggested.find((m) => m.id === ai.data?.model)?.name ??
-    ai.data?.model ??
-    'your analysis model'
+  const selectedModel = ai.data
+    ? (ai.data.providers
+        .find((p) => p.id === ai.data.provider)
+        ?.suggested.find((m) => m.id === ai.data.model)?.name ??
+      ai.data.model ??
+      'your analysis model')
+    : 'your analysis model'
   const input: BriefInput = {
     month,
     scope: scopeValue.startsWith('account:')
@@ -179,7 +181,7 @@ function BriefPage({
   }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-8 py-8">
+      <div className="flex flex-col gap-6 px-8 py-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="mb-2 flex items-center gap-2 text-muted-foreground">
@@ -281,11 +283,13 @@ function BriefPage({
         {ai.data && !ready && (
           <p className="text-sm text-muted-foreground">
             {ai.data.blocked === 'local-only'
-              ? `Local-only mode is on, and ${provider?.name ?? 'your provider'} runs in the cloud.`
-              : 'Configure your AI provider and Chat & analysis model.'}{' '}
+              ? 'Local-only mode is on.'
+              : ai.data.blocked === 'no-model'
+                ? 'Pick a Chat & analysis model.'
+                : 'Add an API key for your AI provider.'}{' '}
             You can still read saved briefs.{' '}
             <Link to="/settings" search={{ tab: 'ai' }} className="underline">
-              Open Settings
+              Open AI settings
             </Link>
           </p>
         )}

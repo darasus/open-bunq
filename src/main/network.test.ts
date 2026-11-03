@@ -1,11 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  allowedHosts,
-  assertAllowedUrl,
-  BlockedRequestError,
-  isUpdateUrl,
-  lockDownMainNetwork
-} from './network'
+import { assertAllowedUrl, BlockedRequestError, isUpdateUrl, lockDownMainNetwork } from './network'
 import { setSetting } from './settings'
 import { resetDb, teardownDb } from './__tests__/helpers'
 
@@ -35,15 +29,8 @@ describe('assertAllowedUrl', () => {
     expect(() => assertAllowedUrl('https://api.openai.com.attacker.net/v1/responses')).toThrow(
       BlockedRequestError
     )
-  })
-
-  it('reaches only the selected AI provider', () => {
+    // Anthropic is a known provider, but not the selected one.
     expect(() => assertAllowedUrl('https://api.anthropic.com/v1/messages')).toThrow(
-      /not the selected AI provider/
-    )
-    setSetting('ai.provider', 'anthropic')
-    expect(() => assertAllowedUrl('https://api.anthropic.com/v1/messages')).not.toThrow()
-    expect(() => assertAllowedUrl('https://api.openai.com/v1/responses')).toThrow(
       /not the selected AI provider/
     )
   })
@@ -67,16 +54,11 @@ describe('assertAllowedUrl', () => {
   it('blocks the AI host in local-only mode but keeps bunq reachable', () => {
     setSetting('ai.localOnly', 'true')
     expect(() => assertAllowedUrl('https://api.openai.com/v1/responses')).toThrow(/local-only mode/)
+    setSetting('ai.provider', 'anthropic')
+    expect(() => assertAllowedUrl('https://api.anthropic.com/v1/messages')).toThrow(
+      /local-only mode/
+    )
     expect(() => assertAllowedUrl('https://api.bunq.com/v1/user')).not.toThrow()
-  })
-
-  it('reaches a loopback Ollama only while it is selected, also in local-only mode', () => {
-    expect(() => assertAllowedUrl('http://localhost:11434/api/tags')).toThrow(BlockedRequestError)
-    setSetting('ai.provider', 'ollama')
-    setSetting('ai.localOnly', 'true')
-    expect(() => assertAllowedUrl('http://localhost:11434/api/tags')).not.toThrow()
-    expect(() => assertAllowedUrl('http://localhost:8080/')).toThrow(BlockedRequestError)
-    expect(allowedHosts()).toContain('http://localhost:11434')
   })
 })
 

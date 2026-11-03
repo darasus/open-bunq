@@ -2,9 +2,11 @@ import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-route
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import {
+  ArrowUpCircle,
+  Tags,
+  FileText,
   CalendarClock,
   ChevronRight,
-  FileText,
   LayoutDashboard,
   Loader2,
   Lock,
@@ -12,7 +14,6 @@ import {
   RefreshCw,
   Settings,
   ShieldCheck,
-  Tags,
   Trash2
 } from 'lucide-react'
 import type { AccountLabel, AccountRow } from '@shared/ipc'
@@ -27,6 +28,7 @@ import {
   useSyncNow,
   useSyncProgress
 } from '@/hooks/use-sync'
+import { installUpdate, useUpdateState } from '@/hooks/use-updates'
 import { errorMessage, formatDateTime, formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -297,9 +299,34 @@ function StatusDot({ tone }: { tone: 'ok' | 'error' | 'idle' }): React.JSX.Eleme
   )
 }
 
+/** Shown above the sync row once a new version is downloaded. Restarting installs it. */
+function UpdateReadyRow(): React.JSX.Element | null {
+  const state = useUpdateState()
+  if (state?.status !== 'ready') return null
+  return (
+    <div className="group flex h-8 items-center gap-2 border-b border-sidebar-border pr-1 pl-2.5">
+      <span className="flex size-3.5 shrink-0 items-center justify-center">
+        <ArrowUpCircle className="size-3.5 text-positive" strokeWidth={2} />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-foreground/85">
+        Version {state.version} ready
+      </span>
+      <Button
+        size="xs"
+        variant="ghost"
+        onClick={installUpdate}
+        className="h-6 px-1.5 text-[11px] text-positive hover:text-positive"
+      >
+        Restart
+      </Button>
+    </div>
+  )
+}
+
 /**
- * Sidebar footer: sync state with a sync button, and the privacy promise linking to the
- * Privacy page. One quiet card, both rows on the same icon column.
+ * Sidebar footer: a downloaded update when there is one, sync state with a sync button, and
+ * the privacy promise linking to the Privacy page. One quiet card, every row on the same
+ * icon column.
  */
 function StatusCard(): React.JSX.Element {
   const status = useBunqStatus()
@@ -328,6 +355,7 @@ function StatusCard(): React.JSX.Element {
 
   return (
     <div className="overflow-hidden rounded-lg border border-sidebar-border bg-sidebar-accent/40 text-[11px]">
+      <UpdateReadyRow />
       <div className="group flex h-8 items-center gap-2 pr-1 pl-2.5">
         {syncing ? (
           <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
@@ -477,7 +505,7 @@ export function AppShell(): React.JSX.Element {
               ) : null}
             </h1>
             <div className="ml-auto flex items-center gap-1">
-              {pathname === '/' || pathname === '/forecast' ? <HeaderSync /> : null}
+              {pathname === '/' ? <HeaderSync /> : null}
             </div>
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

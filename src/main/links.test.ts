@@ -26,6 +26,7 @@ describe('appLinkUrl', () => {
     expect(appLinkUrl('https://github.com/darasus/open-bunq')).toBe(
       'https://github.com/darasus/open-bunq'
     )
+    expect(appLinkUrl('https://doc.bunq.com/')).not.toBeNull()
     expect(appLinkUrl('https://console.anthropic.com/settings/keys')).not.toBeNull()
   })
 

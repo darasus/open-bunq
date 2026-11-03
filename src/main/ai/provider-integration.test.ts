@@ -74,8 +74,8 @@ beforeEach(() => {
   deleteAllSecrets()
   vi.stubEnv('OPENAI_API_KEY', '')
   vi.stubEnv('ANTHROPIC_API_KEY', '')
-  setSecret('ai.key.openai', openaiKey)
-  setSecret('ai.key.anthropic', anthropicKey)
+  setSecret('ai.openai.apiKey', openaiKey)
+  setSecret('ai.apiKey', anthropicKey)
   setSetting('ai.provider', 'openai')
   fetchMock.mockReset().mockRejectedValue(new Error('Unexpected provider request'))
   globalThis.fetch = fetchMock
@@ -107,7 +107,6 @@ describe('provider integration', () => {
       seedMerchant('Mystery Merchant')
       const id = provider === 'openai' ? 'gpt-5.6-luna' : 'claude-haiku-4-5'
       setSetting('ai.provider', provider)
-      setSetting(`ai.categorizationModel.${provider}`, id)
       fetchMock.mockResolvedValueOnce(
         (provider === 'openai' ? openaiObject : anthropicObject)([
           { name: 'Mystery Merchant', category: 'shopping' }
@@ -205,7 +204,9 @@ describe('provider integration', () => {
       setSetting('ai.provider', provider)
       setSetting('ai.localOnly', 'true')
       expect(await aiCategorize()).toEqual({ categorized: 0, skipped: 'local-only mode' })
-      await expect(streamChat('blocked', 'blocked', [], vi.fn())).rejects.toThrow('Local-only mode')
+      await expect(streamChat('blocked', 'chat-blocked', [], vi.fn())).rejects.toThrow(
+        'Local-only mode'
+      )
       expect(fetchMock).not.toHaveBeenCalled()
     }
   )
@@ -213,9 +214,9 @@ describe('provider integration', () => {
   it('requires the selected provider key rather than silently using another provider', async () => {
     seedMerchant('Merchant A')
     deleteAllSecrets()
-    setSecret('ai.key.anthropic', anthropicKey)
+    setSecret('ai.apiKey', anthropicKey)
     expect(await aiCategorize()).toEqual({ categorized: 0, skipped: 'no API key' })
-    await expect(streamChat('missing-key', 'missing-key', [], vi.fn())).rejects.toThrow(
+    await expect(streamChat('missing-key', 'chat-missing', [], vi.fn())).rejects.toThrow(
       'OpenAI API key'
     )
     expect(fetchMock).not.toHaveBeenCalled()
@@ -250,7 +251,7 @@ describe('provider integration', () => {
     const events: ChatEvent[] = []
     await streamChat(
       'luna-chat',
-      'luna-chat',
+      'chat-luna',
       [{ id: 'user_1', role: 'user', parts: [{ type: 'text', text: 'What is my balance?' }] }],
       (event) => events.push(event)
     )
@@ -316,7 +317,7 @@ describe('provider integration', () => {
     const events: ChatEvent[] = []
     await streamChat(
       'claude-chat',
-      'claude-chat',
+      'chat-claude',
       [{ id: 'user_1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }],
       (event) => events.push(event)
     )

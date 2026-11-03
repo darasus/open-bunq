@@ -24,17 +24,15 @@ export function ModelPicker({
   value,
   suggested,
   enabled,
-  onChange,
-  label = 'Model'
+  onChange
 }: {
+  /** Cache key for the live list, e.g. "openai:chat". The list itself is the selected provider's. */
   provider: string
   value: string | null
   suggested: ModelOption[]
   /** False until the provider has what it needs to list models (a key). */
   enabled: boolean
   onChange: (model: string) => void
-  /** Accessible name, so two pickers on one page can be told apart. */
-  label?: string
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -65,7 +63,7 @@ export function ModelPicker({
           size="sm"
           role="combobox"
           aria-expanded={open}
-          aria-label={label}
+          aria-label="Model"
           className="w-72 justify-between font-normal"
         >
           <span className={cn('truncate', !value && 'text-muted-foreground')}>

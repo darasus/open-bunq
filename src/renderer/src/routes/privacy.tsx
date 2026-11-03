@@ -31,21 +31,15 @@ type Leaves = { tone: 'never' | 'scoped' | 'none'; text: string }
 const STORED: { icon: typeof KeyRound; data: string; where: string; leaves: Leaves }[] = [
   {
     icon: KeyRound,
-    data: 'bunq API key and session token',
+    data: 'bunq API key, signing key, session token',
     where: 'OS keychain',
-    leaves: { tone: 'scoped', text: 'Only to bunq, in signed requests' }
-  },
-  {
-    icon: Lock,
-    data: 'RSA signing key',
-    where: 'OS keychain',
-    leaves: { tone: 'never', text: 'Never' }
+    leaves: { tone: 'scoped', text: 'Only to bunq' }
   },
   {
     icon: Database,
     data: 'Accounts, balances, transactions',
     where: 'Local SQLite file',
-    leaves: { tone: 'scoped', text: 'Only tool results you see, to your provider' }
+    leaves: { tone: 'never', text: 'Never as a whole' }
   },
   {
     icon: MessageSquare,
@@ -55,21 +49,21 @@ const STORED: { icon: typeof KeyRound; data: string; where: string; leaves: Leav
   },
   {
     icon: ScanEye,
-    data: 'What the AI sees',
+    data: 'What the chat sees',
     where: 'Shown to you on every answer',
-    leaves: { tone: 'scoped', text: 'Only that answer’s tool results, to your provider' }
+    leaves: { tone: 'scoped', text: 'Only that answer’s tool results' }
+  },
+  {
+    icon: Tags,
+    data: 'Categorization',
+    where: 'Counterparty names, in batches',
+    leaves: { tone: 'scoped', text: 'Names only, never amounts or IBANs' }
   },
   {
     icon: FileText,
     data: 'Monthly briefs and evidence',
     where: 'Local SQLite file',
-    leaves: { tone: 'scoped', text: 'Merchants, categories and findings, never IBANs' }
-  },
-  {
-    icon: Tags,
-    data: 'Categorization',
-    where: 'Runs after each sync',
-    leaves: { tone: 'scoped', text: 'Counterparty names only, to your provider' }
+    leaves: { tone: 'scoped', text: 'Dates, merchants, categories, findings' }
   },
   {
     icon: Sparkles,
@@ -93,8 +87,8 @@ const ENFORCED: { icon: typeof KeyRound; title: string; detail: string }[] = [
   },
   {
     icon: Ban,
-    title: 'Read-only by design',
-    detail: 'The app reads accounts and payments. No code can make a payment or move money.'
+    title: 'No money moves',
+    detail: 'There is no code that makes a payment, a transfer or a request. The app only reads.'
   },
   {
     icon: AppWindow,
@@ -109,20 +103,20 @@ const ENFORCED: { icon: typeof KeyRound; title: string; detail: string }[] = [
   {
     icon: WifiOff,
     title: 'Local-only mode',
-    detail: 'Blocks every cloud AI call. The overview, forecasts and Ollama keep working.'
+    detail: 'Blocks every cloud AI call. The overview and Ollama keep working.'
   },
   {
     icon: Trash2,
     title: 'Wipe in one click',
-    detail: 'Deletes the database, every keychain entry, briefs and all chats.'
+    detail: 'Deletes the database, every keychain entry and all chats.'
   }
 ]
 
 const LIMITS = [
-  'bunq requires wildcard IP permissions for a laptop that roams, so the API key works from any IP.',
+  'bunq requires wildcard IP permissions for a laptop that moves between networks, so your API key works from any IP.',
   'Sync only happens while the app is open. Nothing runs for you in the cloud.',
-  'Categorization sends counterparty names to your AI provider unless local-only mode is on or you use Ollama.',
-  'The AI explains your data. It is not a licensed adviser and does not recommend financial products.'
+  'Categorization sends counterparty names, and monthly briefs send merchant names, categories and calculated findings, to the AI unless local-only mode is on or you use Ollama.',
+  'The AI explains your data. It is not financial advice and can misread a payment; your own category edits always win.'
 ]
 
 const HOST_GROUPS: { label: string; icon: typeof KeyRound; match: (host: string) => boolean }[] = [
@@ -202,8 +196,8 @@ export function PrivacyPage(): React.JSX.Element {
               Your data stays on this computer.
             </h2>
             <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-              open-bunq has no server. It talks to bunq and, if you use AI features, to the one AI
-              provider you pick. Pick Ollama and even the chat stays on this computer.
+              open-bunq has no server. It talks to bunq and, if you use the AI features, to the one
+              provider you pick. Pick Ollama and even the AI stays on this computer.
             </p>
           </div>
           <div className="grid gap-3 lg:grid-cols-3">
@@ -220,7 +214,7 @@ export function PrivacyPage(): React.JSX.Element {
             <PromiseCard
               icon={HardDrive}
               title="Data in one local file"
-              detail="Transactions, briefs and chats live in a SQLite file you can delete."
+              detail="Accounts, transactions, briefs and chats live in a SQLite file you can delete."
             />
           </div>
         </header>

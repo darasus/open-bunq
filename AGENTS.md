@@ -5,9 +5,9 @@
 - Secrets go through Electron `safeStorage`, never into SQLite or settings.
 - Schema changes: edit `src/main/db/schema.ts`, run `pnpm db:generate`, commit the `drizzle/` output.
 - UI: shadcn/ui components in `src/renderer/src/components/ui`, AI Elements for chat.
-- pnpm only. `pnpm typecheck`, `pnpm lint` and `pnpm test` before committing.
-- Tests are vitest, colocated as `*.test.ts` under `src/main`. They run under plain Node with `electron` aliased to `src/main/__tests__/mocks`, against a real migrated SQLite file in a temp dir. Cover pure logic and SQL there, not the UI.
-- AI providers live in `src/main/ai/providers.ts` (factory, key, hosts, live model list, chat and categorization model per provider). Only the selected provider's host is on the allow-list; Ollama must be loopback. Add a provider there, then its hosts are allowed automatically. Chat, briefs and categorization all go through `resolveModel(task)`.
-- Chat replies are owned by main (`src/main/ai/chat.ts`): it saves the thread before and after streaming and lets a reopened page re-attach. Chat threads use `useThreadChat` (`src/renderer/src/hooks/use-thread-chat.ts`), which owns the `Chat` instance: useChat stops chats it creates on unmount, which would abort the reply in main.
-- Settings screens are built from `src/renderer/src/components/settings.tsx` (header, cards, rows). Tabs on the overview and in Settings live in the URL.
-- Releases: tag `vX.Y.Z`. macOS is signed with a Developer ID and notarized when the Apple secrets are set (see README, Releasing), ad hoc otherwise.
+- pnpm only. `pnpm typecheck`, `pnpm lint`, `pnpm format` and `pnpm test` before committing.
+- Tests are vitest, colocated as `*.test.ts` under `src/main`. They run under plain Node with `electron` aliased to `src/main/__tests__/mocks`, against a real migrated SQLite file in a temp dir. Mock `fetch` for the bunq client and the AI providers; cover pure logic and SQL there, not the UI.
+- The chat round trip (renderer `useChat` + IPC transport + main `ai/chat.ts`) has an integration test in `src/renderer/src/__tests__/chat-roundtrip.test.tsx`, run under happy-dom and StrictMode with a scripted model. Keep it passing when touching chat streaming: StrictMode double-runs effects, which is how the resume bug showed up.
+- AI providers live in `src/main/ai/providers.ts` (factory, key, hosts, live model list, defaults per task). Only the selected provider's host is on the allow-list; Ollama must be loopback. Add a provider there, then its hosts are allowed automatically. `resolveModel(task)` is the one place that decides whether chat, briefs or categorization may run.
+- Chat threads use `useThreadChat` (`src/renderer/src/hooks/use-thread-chat.ts`), which owns the `Chat` instance: useChat stops chats it creates on unmount, which would abort the reply in main. Main saves chats; the renderer never writes them.
+- Links: `src/main/links.ts`. Clicked links open only over https; the app's own buttons open only the hosts listed there.

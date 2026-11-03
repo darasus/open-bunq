@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Cpu } from 'lucide-react'
-import type { AiProviderId, AiProviderInfo, AiStatus, AiTask } from '@shared/ipc'
+import type { AiBlockedReason, AiProviderId, AiProviderInfo, AiStatus } from '@shared/ipc'
 import { ModelPicker } from '@/components/model-picker'
 import { SettingsCard, SettingsHeader, SettingsRow } from '@/components/settings'
 import { Button } from '@/components/ui/button'
@@ -35,7 +35,7 @@ export function AiSettingsCard(): React.JSX.Element {
     <>
       <SettingsHeader
         title="AI"
-        description="Chat, monthly briefs and categorization use the provider you pick, with your own key. The chat runs its tools on this computer and every answer shows exactly what was sent."
+        description="The chat and monthly briefs run their analysis on this computer and send only the results to the provider you pick, with your own key. Categorization sends counterparty names only. Every chat answer shows exactly what was sent."
       />
 
       <SettingsCard title="Provider" description="Only the provider you pick can be reached.">
@@ -56,7 +56,7 @@ export function AiSettingsCard(): React.JSX.Element {
         <ProviderSettings key={selected.id} status={data} provider={selected} onChange={refresh} />
       ) : null}
 
-      {data ? <CategorizationSettings status={data} /> : null}
+      <CategorizationCard status={data} />
 
       <SettingsCard title="Privacy">
         <SettingsRow
@@ -65,7 +65,7 @@ export function AiSettingsCard(): React.JSX.Element {
           description={
             data?.localOnly
               ? 'On: cloud providers are blocked. Ollama keeps working because it never leaves this computer.'
-              : 'Blocks every cloud AI call. The overview, forecasts and saved briefs keep working, and so does Ollama.'
+              : 'Blocks every cloud AI call. The overview keeps working, and so does Ollama.'
           }
         >
           <Switch
@@ -90,7 +90,7 @@ function ProviderTile({
   blocked: boolean
   onSelect: () => void
 }): React.JSX.Element {
-  const ready = provider.hasKey && provider.model
+  const ready = provider.hasKey && provider.model && provider.categorizationModel
   return (
     <button
       type="button"
@@ -158,9 +158,15 @@ function ProviderSettings({
     mutationFn: () => window.openbunq.ai.clearKey(provider.id),
     onSuccess: onChange
   })
-  const setModel = useMutation({
-    mutationFn: ({ task, model }: { task: AiTask; model: string }) =>
-      window.openbunq.ai.setModel({ provider: provider.id, task, model }),
+  const setChatModel = useMutation({
+    mutationFn: (model: string) =>
+      window.openbunq.ai.setModel({ provider: provider.id, task: 'chat', model }),
+    onSuccess: onChange,
+    onError: (e) => setError(errorMessage(e))
+  })
+  const setCategorizationModel = useMutation({
+    mutationFn: (model: string) =>
+      window.openbunq.ai.setModel({ provider: provider.id, task: 'categorization', model }),
     onSuccess: onChange,
     onError: (e) => setError(errorMessage(e))
   })
@@ -177,6 +183,8 @@ function ProviderSettings({
   const openKeyPage = (): void => {
     if (provider.keyUrl) void window.openbunq.app.openExternal(provider.keyUrl)
   }
+  const note = (model: string | null, fallback: string): string =>
+    model ? (provider.suggested.find((m) => m.id === model)?.note ?? fallback) : fallback
 
   return (
     <SettingsCard title={provider.name}>
@@ -278,42 +286,49 @@ function ProviderSettings({
       )}
       <SettingsRow
         label="Chat & analysis model"
-        description={
+        description={note(
+          provider.model,
           provider.model
-            ? (provider.suggested.find((m) => m.id === provider.model)?.note ??
-              'Answers in the chat and writes monthly briefs.')
+            ? 'Answers in the chat and writes monthly briefs. Tool results are shown in the chat.'
             : provider.local
               ? 'Pick one of the models installed in Ollama.'
               : 'Pick a model. The list loads from your account.'
-        }
+        )}
       >
         <ModelPicker
-          provider={provider.id}
+          provider={`${provider.id}:chat`}
           value={provider.model}
           suggested={provider.suggested}
           enabled={provider.hasKey}
-          label="Chat & analysis model"
-          onChange={(model) => setModel.mutate({ task: 'chat', model })}
+          onChange={(model) => setChatModel.mutate(model)}
         />
       </SettingsRow>
       <SettingsRow
         label="Categorization model"
-        description="Sorts merchants into categories. Sees counterparty names only, so a cheaper model works well."
+        description={note(
+          provider.categorizationModel,
+          'Sees counterparty names only, never amounts, dates or IBANs. A small, cheap model is enough.'
+        )}
       >
         <ModelPicker
-          provider={provider.id}
+          provider={`${provider.id}:categorization`}
           value={provider.categorizationModel}
           suggested={provider.suggested}
           enabled={provider.hasKey}
-          label="Categorization model"
-          onChange={(model) => setModel.mutate({ task: 'categorization', model })}
+          onChange={(model) => setCategorizationModel.mutate(model)}
         />
       </SettingsRow>
     </SettingsCard>
   )
 }
 
-function CategorizationSettings({ status }: { status: AiStatus }): React.JSX.Element {
+const BLOCKED_COPY: Record<NonNullable<AiBlockedReason>, string> = {
+  'local-only': 'Blocked while local-only mode is on.',
+  'no-key': 'Add an API key for the selected provider first.',
+  'no-model': 'Pick a categorization model first.'
+}
+
+function CategorizationCard({ status }: { status: AiStatus | undefined }): React.JSX.Element {
   const queryClient = useQueryClient()
   const cat = useQuery({
     queryKey: catKey,
@@ -334,20 +349,21 @@ function CategorizationSettings({ status }: { status: AiStatus }): React.JSX.Ele
       void queryClient.invalidateQueries({ queryKey: ['category-review'] })
     }
   })
-  const running = runAi.isPending || cat.data?.running
-  const counts = cat.data
+  const blocked = status?.categorizationBlocked ?? null
+  const running = runAi.isPending || cat.data?.running === true
+  const pending = cat.data
     ? `${cat.data.uncategorized.toLocaleString('nl-NL')} of ${cat.data.total.toLocaleString('nl-NL')} counterparties uncategorized.`
-    : '…'
+    : null
 
   return (
     <SettingsCard
       title="Categorization"
-      description="Keyword rules run first and your own edits always win. Only counterparty names are sent, never amounts, dates or IBANs."
+      description="Keyword rules run first and your own edits always win; the model only sees what the rules missed."
     >
       <SettingsRow
         label="Categorize after each sync"
         htmlFor="auto-categorize"
-        description="New merchants are sorted with the categorization model in the background."
+        description="Sends newly seen counterparty names to the categorization model as soon as a sync finishes."
       >
         <Switch
           id="auto-categorize"
@@ -365,10 +381,12 @@ function CategorizationSettings({ status }: { status: AiStatus }): React.JSX.Ele
             runAi.data.skipped ? (
               `Skipped: ${runAi.data.skipped}.`
             ) : (
-              `Categorized ${runAi.data.categorized} counterparties. ${counts}`
+              `Categorized ${runAi.data.categorized} counterparties.`
             )
+          ) : blocked ? (
+            BLOCKED_COPY[blocked]
           ) : (
-            <span className="num">{counts}</span>
+            pending
           )
         }
       >
@@ -376,7 +394,7 @@ function CategorizationSettings({ status }: { status: AiStatus }): React.JSX.Ele
           size="sm"
           variant="outline"
           onClick={() => runAi.mutate()}
-          disabled={Boolean(running) || status.categorizationBlocked !== null}
+          disabled={running || blocked !== null}
         >
           {running ? 'Categorizing…' : 'Categorize now'}
         </Button>

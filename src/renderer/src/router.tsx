@@ -56,6 +56,7 @@ const privacyRoute = createRoute({
 export const SETTINGS_TABS = ['connection', 'ai', 'app'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
+/** The open settings tab lives in the URL so other pages can link straight to it. */
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',

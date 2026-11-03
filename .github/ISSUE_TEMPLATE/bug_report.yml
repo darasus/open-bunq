@@ -26,8 +26,8 @@ body:
     id: version
     attributes:
       label: App version
-      description: Shown in Settings, App, Updates.
-      placeholder: 0.2.0
+      description: Shown in Settings, under App, next to Version.
+      placeholder: 0.1.0
     validations:
       required: true
   - type: dropdown
@@ -46,13 +46,13 @@ body:
     attributes:
       label: bunq environment
       options:
-        - Production
+        - My real account
         - Sandbox
         - Not connected
   - type: input
     id: ai
     attributes:
-      label: AI provider and model, if it's about Chat, briefs or categorization
+      label: AI provider and model, if it's about Chat, Categories or Monthly briefs
       placeholder: OpenAI, gpt-5.6-luna
   - type: textarea
     id: errors

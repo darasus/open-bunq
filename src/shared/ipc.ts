@@ -18,18 +18,33 @@ export type AppInfo = {
   dbPath: string
 }
 
-export type UpdateCheck =
+/**
+ * Where the updater stands. The main process checks GitHub Releases on launch and every few
+ * hours (see `updates.auto`), downloads a newer version in the background and installs it
+ * when the app restarts. `ready` is the only state that needs the user.
+ */
+export type UpdateState =
   | { status: 'disabled'; reason: string }
-  | { status: 'up-to-date'; version: string }
-  | { status: 'available'; version: string }
-  | { status: 'error'; message: string }
+  /** Packaged, but no check has run yet. */
+  | { status: 'idle' }
+  | { status: 'checking' }
+  | { status: 'up-to-date'; version: string; checkedAt: number }
+  /** `percent` is null until the first progress event. */
+  | { status: 'downloading'; version: string; percent: number | null }
+  /** Downloaded and verified. Installs on quit, or now via `installUpdate`. */
+  | { status: 'ready'; version: string }
+  | { status: 'error'; message: string; checkedAt: number }
 
-/** Settings the renderer may read and write directly. AI provider settings have their own calls. */
-export type SettingKey = 'bunq.backfillMonths' | 'ai.localOnly' | 'ai.autoCategorize'
+/**
+ * Generic settings the renderer may read and write. AI provider settings have their own
+ * validated calls. `updates.auto`: 'false' turns the scheduled update checks off (default on).
+ */
+export type SettingKey =
+  'bunq.backfillMonths' | 'ai.localOnly' | 'ai.autoCategorize' | 'updates.auto'
 
 export type AiProviderId = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'ollama'
 
-/** What a model is used for: answering in the chat and briefs, or naming merchant categories. */
+/** What a model is used for. Chat also covers monthly briefs; categorization sends names only. */
 export type AiTask = 'chat' | 'categorization'
 
 export type ModelOption = { id: string; name: string; note?: string }
@@ -48,9 +63,9 @@ export type AiProviderInfo = {
   keyUrl: string | null
   /** Curated picks shown before the live list loads. */
   suggested: ModelOption[]
-  /** The chat and briefs model chosen for this provider, if any. */
+  /** The chat model chosen for this provider, if any. */
   model: string | null
-  /** The categorization model for this provider, if any. */
+  /** The categorization model chosen for this provider, if any. */
   categorizationModel: string | null
 }
 
@@ -203,16 +218,14 @@ export type ChatSummary = { id: string; title: string; createdAt: number; update
 export type AiStatus = {
   provider: AiProviderId
   providers: AiProviderInfo[]
-  /** The model chat and briefs will use: the selected provider's model. */
+  /** The model the chat and monthly briefs use: the selected provider's chat model. */
   model: string | null
-  /** The model categorization will use with the selected provider. */
+  /** The model that classifies counterparty names. */
   categorizationModel: string | null
   localOnly: boolean
   /** Base URL of the local Ollama server. Always a loopback address. */
   ollamaUrl: string
-  /** Why chat and briefs cannot run, if they cannot. */
   blocked: AiBlockedReason
-  /** Why categorization cannot run, if it cannot. */
   categorizationBlocked: AiBlockedReason
 }
 
@@ -236,7 +249,12 @@ export type OpenBunqApi = {
     allowedHosts(): Promise<string[]>
     /** Asks for confirmation, then deletes the database, every secret, and relaunches. */
     wipeEverything(): Promise<boolean>
-    checkForUpdates(): Promise<UpdateCheck>
+    getUpdateState(): Promise<UpdateState>
+    /** Fires on every updater transition, including download progress. */
+    onUpdateState(listener: (state: UpdateState) => void): () => void
+    /** Checks now, whatever the `updates.auto` setting says, and resolves once the check settles. */
+    checkForUpdates(): Promise<UpdateState>
+    /** Quits and installs the downloaded update. No-op unless the state is `ready`. */
     installUpdate(): Promise<void>
   }
   settings: {
@@ -266,7 +284,7 @@ export type OpenBunqApi = {
   }
   ai: {
     getStatus(): Promise<AiStatus>
-    /** Selects the provider AI features use. Only its host stays on the network allow-list. */
+    /** Selects the provider every AI task uses. Only its host stays on the network allow-list. */
     setProvider(provider: AiProviderId): Promise<void>
     /** Stores a provider key in the OS keychain. */
     setKey(input: { provider: AiProviderId; key: string }): Promise<void>
@@ -295,7 +313,7 @@ export type OpenBunqApi = {
     list(): Promise<ChatSummary[]>
     get(id: string): Promise<{ id: string; title: string; messages: unknown[] } | null>
     delete(id: string): Promise<void>
-    /** Fires whenever main saves or deletes a chat. */
+    /** Fires whenever a chat is saved or deleted. Chats are only written by main. */
     onChanged(listener: () => void): () => void
   }
   categories: {
@@ -341,6 +359,8 @@ export const IPC = {
     openExternal: 'app:openExternal',
     allowedHosts: 'app:allowedHosts',
     wipeEverything: 'app:wipeEverything',
+    getUpdateState: 'app:getUpdateState',
+    updateState: 'app:updateState',
     checkForUpdates: 'app:checkForUpdates',
     installUpdate: 'app:installUpdate'
   },

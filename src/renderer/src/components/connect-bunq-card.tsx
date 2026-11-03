@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { errorMessage, formatDateTime } from '@/lib/format'
@@ -31,32 +32,18 @@ import {
 } from '@/hooks/use-sync'
 import { cn } from '@/lib/utils'
 
-const HEADER = (
-  <SettingsHeader
-    title="bunq"
-    description="Your API key and signing key are stored in the OS keychain and only ever sent to bunq. The app only reads: it never makes payments or moves money."
-  />
-)
-
 export function ConnectBunqCard(): React.JSX.Element {
   const status = useBunqStatus()
   if (status.isLoading || !status.data) {
     return (
       <div className="space-y-3">
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-3 w-80" />
-        <Skeleton className="mt-6 h-40 w-full" />
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-3 w-64" />
       </div>
     )
   }
   return status.data.connected ? <Connected /> : <ConnectForm />
 }
-
-const STEPS = [
-  'In the bunq app, open Profile → Security & Preferences → Developers → API keys.',
-  'Create a key. bunq asks for wildcard IP access so the key works wherever your laptop is.',
-  'Copy the key and paste it below. The first sync backfills your full history.'
-]
 
 function ConnectForm(): React.JSX.Element {
   const queryClient = useQueryClient()
@@ -83,77 +70,74 @@ function ConnectForm(): React.JSX.Element {
 
   return (
     <>
-      {HEADER}
-      <SettingsCard title="Get an API key">
-        <SettingsBlock>
-          <ol className="space-y-2 text-xs text-muted-foreground">
-            {STEPS.map((step, i) => (
-              <li key={step} className="flex gap-3">
-                <span className="num flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-[10.5px] font-medium text-foreground">
-                  {i + 1}
-                </span>
-                <span className="pt-0.5">{step}</span>
-              </li>
-            ))}
-          </ol>
-        </SettingsBlock>
-      </SettingsCard>
-
+      <SettingsHeader
+        title="bunq"
+        description="Your API key is stored in the OS keychain and only ever sent to bunq. Get one in the bunq app under Profile → Security & Preferences → Developers → API keys."
+      />
       <SettingsCard title="Connect">
-        <SettingsRow
-          label="Account"
-          description={
-            environment === 'sandbox'
-              ? 'Sandbox uses a throwaway bunq test user with fake money. Nothing touches your real account.'
-              : 'Personal and business accounts sync with the same key.'
-          }
-        >
-          <Segmented
-            value={environment}
-            onChange={setEnvironment}
-            options={[
-              { value: 'production', label: 'My real account' },
-              { value: 'sandbox', label: 'Sandbox' }
-            ]}
-            className={cn(busy && 'pointer-events-none opacity-50')}
-            aria-label="Account"
-          />
-        </SettingsRow>
-        <SettingsRow
-          label="API key"
-          htmlFor="bunq-api-key"
-          description={
-            environment === 'sandbox' ? 'No sandbox key yet? Create one in a click.' : undefined
-          }
-        >
-          {environment === 'sandbox' ? (
-            <Button size="sm" variant="outline" onClick={() => sandboxKey.mutate()} disabled={busy}>
-              {sandboxKey.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-              Create sandbox key
-            </Button>
-          ) : null}
-          <Input
-            id="bunq-api-key"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={environment === 'sandbox' ? 'sandbox_…' : 'Paste your bunq API key'}
-            disabled={busy}
-            className="w-80 select-text font-mono"
-          />
-        </SettingsRow>
-        <SettingsBlock className="flex items-center justify-end gap-3 bg-accent/30">
-          {error ? <span className="mr-auto text-xs text-destructive">{error}</span> : null}
-          <Button
-            size="sm"
-            onClick={() => connect.mutate()}
-            disabled={busy || apiKey.trim().length === 0}
-          >
-            {connect.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-            Connect
-          </Button>
+        <SettingsBlock>
+          <FieldGroup className="gap-5">
+            <Field>
+              <FieldLabel>Environment</FieldLabel>
+              <Segmented
+                value={environment}
+                onChange={setEnvironment}
+                options={[
+                  { value: 'production', label: 'My real account' },
+                  { value: 'sandbox', label: 'Sandbox' }
+                ]}
+                className={cn('w-fit', busy && 'pointer-events-none opacity-50')}
+                aria-label="Environment"
+              />
+              {environment === 'sandbox' ? (
+                <FieldDescription>
+                  Sandbox uses a throwaway bunq test user with fake money. Nothing touches your real
+                  account.
+                </FieldDescription>
+              ) : null}
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="bunq-api-key">API key</FieldLabel>
+              <Input
+                id="bunq-api-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && apiKey.trim() && !busy) connect.mutate()
+                }}
+                placeholder={environment === 'sandbox' ? 'sandbox_…' : 'Paste your bunq API key'}
+                disabled={busy}
+                className="max-w-md select-text font-mono"
+              />
+              {error ? <FieldError>{error}</FieldError> : null}
+            </Field>
+
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                onClick={() => connect.mutate()}
+                disabled={busy || apiKey.trim().length === 0}
+              >
+                {connect.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+                Connect
+              </Button>
+              {environment === 'sandbox' ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => sandboxKey.mutate()}
+                  disabled={busy}
+                >
+                  {sandboxKey.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+                  Create sandbox key
+                </Button>
+              ) : null}
+            </div>
+          </FieldGroup>
         </SettingsBlock>
       </SettingsCard>
     </>
@@ -188,32 +172,33 @@ function Connected(): React.JSX.Element {
 
   return (
     <>
-      {HEADER}
+      <SettingsHeader
+        title="bunq"
+        description="The app syncs on launch and every 15 minutes while open. Nothing runs when it is closed."
+      />
       <SettingsCard title="Connection">
         <SettingsRow
           label={
             <span className="flex items-center gap-2">
-              <span className={cn('size-2 rounded-full', sandbox ? 'bg-warning' : 'bg-positive')} />
-              Connected
               <span
-                className={cn(
-                  'rounded px-1.5 py-0.5 text-[10.5px] font-medium',
-                  sandbox ? 'bg-warning/10 text-warning' : 'bg-positive/10 text-positive'
-                )}
-              >
-                {sandbox ? 'Sandbox' : 'Production'}
+                className={cn('size-1.5 rounded-full', sandbox ? 'bg-warning' : 'bg-positive')}
+              />
+              Connected
+              <span className="font-normal text-muted-foreground">
+                · {sandbox ? 'sandbox' : 'my real account'}
               </span>
             </span>
           }
-          description={data?.userId ? `bunq user ${data.userId}` : undefined}
-        />
-        <SettingsRow
-          label="Sync"
           description={
-            label ??
-            (data?.lastSyncedAt
-              ? `Last synced ${formatDateTime(data.lastSyncedAt)}. Runs on launch and every 15 minutes while the app is open.`
-              : 'Not synced yet.')
+            sync.error ? (
+              <span className="text-destructive">{errorMessage(sync.error)}</span>
+            ) : label ? (
+              label
+            ) : data?.lastSyncedAt ? (
+              `Last synced ${formatDateTime(data.lastSyncedAt)}.`
+            ) : (
+              'Not synced yet.'
+            )
           }
         >
           <Button size="sm" variant="outline" onClick={() => sync.mutate()} disabled={syncing}>
@@ -228,7 +213,7 @@ function Connected(): React.JSX.Element {
         {sandbox ? (
           <SettingsRow
             label="Test money"
-            description="Asks bunq's sandbox to send €500 to your first account. It can take a few seconds to land; sync again if nothing shows."
+            description="Asks bunq's sandbox to send €500. It can take a few seconds to land; sync again if nothing shows."
           >
             <Button
               size="sm"
@@ -237,16 +222,9 @@ function Connected(): React.JSX.Element {
               disabled={syncing || topUp.isPending}
             >
               {topUp.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-              Add €500
+              Add €500 test money
             </Button>
           </SettingsRow>
-        ) : null}
-        {sync.error ? (
-          <SettingsBlock>
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage(sync.error)}</AlertDescription>
-            </Alert>
-          </SettingsBlock>
         ) : null}
       </SettingsCard>
 
@@ -255,6 +233,13 @@ function Connected(): React.JSX.Element {
           label="Disconnect bunq"
           description="Removes the API key, signing key and session from the keychain. bunq keeps the device registration on their side; revoke the key in the bunq app to fully cut access."
         >
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Checkbox
+              checked={wipeData}
+              onCheckedChange={(checked) => setWipeData(checked === true)}
+            />
+            Also delete synced data
+          </label>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="destructive" size="sm" disabled={syncing || disconnect.isPending}>
@@ -267,7 +252,7 @@ function Connected(): React.JSX.Element {
                 <AlertDialogDescription>
                   Removes the API key, signing key and session from the keychain.
                   {wipeData
-                    ? ' Synced accounts, transactions and chats on this computer will also be deleted.'
+                    ? ' Synced accounts and transactions on this computer will also be deleted.'
                     : ''}{' '}
                   bunq keeps the device registration on their side; revoke the key in the bunq app
                   to fully cut access.
@@ -281,17 +266,6 @@ function Connected(): React.JSX.Element {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-        </SettingsRow>
-        <SettingsRow
-          label="Also delete synced data"
-          htmlFor="wipe-on-disconnect"
-          description="Accounts, transactions, briefs and chats stored on this computer."
-        >
-          <Checkbox
-            id="wipe-on-disconnect"
-            checked={wipeData}
-            onCheckedChange={(checked) => setWipeData(checked === true)}
-          />
         </SettingsRow>
         {error ? (
           <SettingsBlock>
