@@ -1,35 +1,89 @@
 name: Release
 
-# Tag a commit `vX.Y.Z` (matching package.json) to build signed installers and publish a
-# GitHub Release. Signing secrets are optional (see README, Releasing): without them macOS is
-# signed ad hoc and Windows is unsigned.
+# Every merge to main ships as the next patch release: v0.1.0, then v0.1.1, and so on. To start a
+# new minor or major version, bump package.json; the next merge releases exactly that version.
+# Tagging a commit `vX.Y.Z` (matching package.json) by hand still works. Either way the checks in
+# ci.yml run first, then signed installers are built and published as a GitHub Release, which the
+# app's auto-updater picks up. Signing secrets are optional (see README, Releasing): without them
+# macOS is signed ad hoc and Windows is unsigned.
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    # Changes that do not touch the app do not need a release. Not applied to tag pushes.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'site/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/dependabot.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+# Run releases one after another so two quick merges cannot pick the same version number.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
   # Create the draft once, up front. When both build jobs race to create it, GitHub ends up
   # with two drafts for the same tag and the assets split between them.
   prepare:
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Pick the version
+        id: version
+        shell: bash
+        run: |
+          BASE="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            if [ "$VERSION" != "$BASE" ]; then
+              echo "Tag $GITHUB_REF_NAME does not match package.json version $BASE" >&2
+              exit 1
+            fi
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            # The next patch after the newest vX.Y.* tag, where X.Y comes from package.json. Drafts
+            # left by a failed run have no tag yet, so the next run picks up the same version.
+            SERIES="${BASE%.*}"
+            LAST_PATCH="$(git ls-remote --tags --refs origin "refs/tags/v$SERIES.*" \
+              | sed -n "s#.*refs/tags/v$SERIES\.\([0-9][0-9]*\)\$#\1#p" | sort -n | tail -n 1)"
+            BASE_PATCH="${BASE##*.}"
+            if [ -z "$LAST_PATCH" ] || [ "$LAST_PATCH" -lt "$BASE_PATCH" ]; then
+              VERSION="$BASE"
+            else
+              VERSION="$SERIES.$((LAST_PATCH + 1))"
+            fi
+          else
+            echo "Releases run from main or a vX.Y.Z tag, not $GITHUB_REF" >&2
+            exit 1
+          fi
+          echo "Releasing v$VERSION"
+          echo "version=$VERSION" >>"$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >>"$GITHUB_OUTPUT"
       - name: Create draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          VERSION="$(node -p "require('./package.json').version")"
-          if [ "$TAG" != "v$VERSION" ]; then
-            echo "Tag $TAG does not match package.json version $VERSION" >&2
-            exit 1
+          # A draft only becomes a tag when it is published, on the commit it targets.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --target "$GITHUB_SHA"
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "open-bunq $VERSION" --generate-notes
           fi
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "open-bunq $VERSION" --notes ""
 
   macos:
     needs: prepare
@@ -48,6 +102,7 @@ jobs:
       - name: Build and publish (macOS)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -92,7 +147,9 @@ jobs:
           fi
           pnpm typecheck
           pnpm exec electron-vite build
-          pnpm exec electron-builder --mac --publish always --config.mac.notarize=$NOTARIZE "${SIGN_ARGS[@]}"
+          # extraMetadata sets the version inside the app, which the auto-updater compares against.
+          pnpm exec electron-builder --mac --publish always --config.mac.notarize=$NOTARIZE \
+            "--config.extraMetadata.version=$VERSION" "${SIGN_ARGS[@]}"
 
   windows:
     needs: prepare
@@ -111,6 +168,7 @@ jobs:
       - name: Build and publish (Windows)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           # Azure Artifact Signing (formerly Trusted Signing). Code signing keys must live on
           # hardware now, so a .p12 in CSC_LINK no longer works for Windows. The service principal
           # needs the "Artifact Signing Certificate Profile Signer" role on the signing account.
@@ -138,10 +196,10 @@ jobs:
           fi
           pnpm typecheck
           pnpm exec electron-vite build
-          pnpm exec electron-builder --win --publish always "${SIGN_ARGS[@]}"
+          pnpm exec electron-builder --win --publish always "--config.extraMetadata.version=$VERSION" "${SIGN_ARGS[@]}"
 
   publish:
-    needs: [macos, windows]
+    needs: [prepare, macos, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -149,4 +207,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: gh release edit "${GITHUB_REF_NAME}" --draft=false
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false
