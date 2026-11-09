@@ -1,9 +1,9 @@
 name: CI
 
+# Pushes to main run these checks through release.yml, which ships the commit once they pass.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   check:
