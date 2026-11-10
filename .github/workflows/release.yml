@@ -15,6 +15,7 @@ on:
       - '**.md'
       - 'docs/**'
       - 'site/**'
+      - 'scripts/**'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/dependabot.yml'
   workflow_dispatch:
