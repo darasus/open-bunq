@@ -128,9 +128,19 @@ export type TransactionRow = {
   createdAt: number
 }
 
-export type TransactionQuery = {
-  accountId?: number
-  label?: AccountLabel
+export type TransactionFlow = 'income' | 'spending' | 'external' | 'transfers'
+
+export type TransactionPage = {
+  rows: TransactionRow[]
+  total: number
+  /** All matches, excluding own transfers. Only available when a single currency is selected. */
+  totals?: { incomeCents: number; spendingCents: number }
+}
+
+export type TransactionQuery = OverviewScope & {
+  flow?: TransactionFlow
+  /** Exact counterparty from a breakdown or detail panel, including an unnamed merchant. */
+  counterparty?: string
   /** Case-insensitive match on counterparty or description. */
   search?: string
   /** Inclusive lower bound, ms since epoch. */
@@ -143,6 +153,8 @@ export type TransactionQuery = {
 }
 
 export type AnalysisScope = { accountId?: number; label?: AccountLabel }
+
+export type OverviewScope = AnalysisScope & { currency?: string }
 
 export type MonthSummary = {
   /** "2026-09" */
@@ -280,7 +292,8 @@ export type OpenBunqApi = {
     setLabel(input: { accountId: number; label: AccountLabel }): Promise<void>
   }
   transactions: {
-    list(query: TransactionQuery): Promise<{ rows: TransactionRow[]; total: number }>
+    list(query: TransactionQuery): Promise<TransactionPage>
+    currencies(scope: AnalysisScope): Promise<string[]>
   }
   ai: {
     getStatus(): Promise<AiStatus>
@@ -324,7 +337,7 @@ export type OpenBunqApi = {
     createRule(input: CategoryRuleInput): Promise<{ id: number; affected: number }>
     deleteRule(id: number): Promise<void>
     status(): Promise<CategorizationStatus>
-    summary(input: { scope: AnalysisScope; from: number; to: number }): Promise<CategoryTotal[]>
+    summary(input: { scope: OverviewScope; from: number; to: number }): Promise<CategoryTotal[]>
     /** User override for every transaction with this counterparty. */
     setForCounterparty(input: { name: string; category: CategoryId }): Promise<void>
     /** Sends uncategorised counterparty names to the model. */
@@ -332,12 +345,12 @@ export type OpenBunqApi = {
   }
   analysis: {
     forecast(input: ForecastInput): Promise<CashForecast>
-    recurring(input: { scope: AnalysisScope; months: number }): Promise<RecurringItem[]>
-    insights(input: { scope: AnalysisScope }): Promise<Insight[]>
-    monthly(input: { scope: AnalysisScope; months: number }): Promise<MonthSummary[]>
-    balanceHistory(input: { scope: AnalysisScope; days: number }): Promise<BalancePoint[]>
+    recurring(input: { scope: OverviewScope; months: number }): Promise<RecurringItem[]>
+    insights(input: { scope: OverviewScope }): Promise<Insight[]>
+    monthly(input: { scope: OverviewScope; months: number }): Promise<MonthSummary[]>
+    balanceHistory(input: { scope: OverviewScope; days: number }): Promise<BalancePoint[]>
     topCounterparties(input: {
-      scope: AnalysisScope
+      scope: OverviewScope
       month: string
       limit: number
     }): Promise<CounterpartyTotal[]>
@@ -382,7 +395,8 @@ export const IPC = {
     setLabel: 'accounts:setLabel'
   },
   transactions: {
-    list: 'transactions:list'
+    list: 'transactions:list',
+    currencies: 'transactions:currencies'
   },
   ai: {
     getStatus: 'ai:getStatus',

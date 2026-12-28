@@ -24,7 +24,10 @@ export function BalanceChart({
   currency: string
   height?: number
 }): React.JSX.Element {
-  const data = useMemo(() => points.map((p) => ({ ...p, ts: Date.parse(p.day) })), [points])
+  const data = useMemo(
+    () => points.map((p) => ({ ...p, ts: Date.parse(`${p.day}T00:00:00`) })),
+    [points]
+  )
   const [min, max] = useMemo(() => {
     if (data.length === 0) return [0, 0]
     let lo = Infinity

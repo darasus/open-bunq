@@ -1,5 +1,5 @@
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
-import type { MonthSummary } from '@shared/ipc'
+import type { MonthSummary, TransactionFlow } from '@shared/ipc'
 import { formatCompact, formatMoney } from '@/lib/format'
 import { monthLabel } from '@/hooks/use-analysis'
 
@@ -7,10 +7,12 @@ import { monthLabel } from '@/hooks/use-analysis'
 export function CashflowChart({
   months,
   currency,
+  onMonth,
   height = 168
 }: {
   months: MonthSummary[]
   currency: string
+  onMonth: (month: string, flow: TransactionFlow) => void
   height?: number
 }): React.JSX.Element {
   const data = months.map((m) => ({ ...m, label: monthLabel(m.month) }))
@@ -67,11 +69,14 @@ export function CashflowChart({
                   />
                   <Row label="Net" value={formatMoney(p.netCents, currency)} />
                 </div>
+                <p className="mt-2 text-muted-foreground">Select a bar to see transactions</p>
               </div>
             )
           }}
         />
         <Bar
+          cursor="pointer"
+          onClick={(_, index) => onMonth(months[index].month, 'income')}
           dataKey="incomeCents"
           fill="var(--viz-income)"
           radius={[2, 2, 0, 0]}
@@ -79,6 +84,8 @@ export function CashflowChart({
           isAnimationActive={false}
         />
         <Bar
+          cursor="pointer"
+          onClick={(_, index) => onMonth(months[index].month, 'spending')}
           dataKey="spendingCents"
           fill="var(--viz-spending)"
           radius={[2, 2, 0, 0]}

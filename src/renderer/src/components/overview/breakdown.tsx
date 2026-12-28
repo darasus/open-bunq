@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { CalendarClock } from 'lucide-react'
-import type { CategoryTotal, CounterpartyTotal, MonthSummary, RecurringItem } from '@shared/ipc'
+import type {
+  CategoryTotal,
+  CounterpartyTotal,
+  MonthSummary,
+  TransactionFlow,
+  RecurringItem
+} from '@shared/ipc'
 import { categoryLabel } from '@shared/categories'
 import { CashflowChart } from '@/components/charts/cashflow-chart'
 import { RankedRows } from '@/components/overview/ranked-rows'
@@ -39,8 +45,8 @@ export function SpendingView({
   merchants,
   monthTitle,
   currency,
-  activeCategory,
-  activeSearch,
+  onMonth,
+  compact,
   onCategory,
   onCounterparty
 }: {
@@ -49,14 +55,14 @@ export function SpendingView({
   merchants: CounterpartyTotal[]
   monthTitle: string
   currency: string
-  activeCategory?: string
-  activeSearch: string
-  onCategory: (id: string | undefined) => void
+  onMonth: (month: string, flow: TransactionFlow) => void
+  compact: boolean
+  onCategory: (id: string) => void
   onCounterparty: (name: string) => void
 }): React.JSX.Element {
   const [view, setView] = useState<'categories' | 'merchants'>('categories')
 
-  const categoryRows = categories.slice(0, TOP).map((c) => ({
+  const categoryRows = (compact ? categories.slice(0, TOP) : categories).map((c) => ({
     id: c.category,
     label: categoryLabel(c.category),
     cents: c.spentCents,
@@ -70,9 +76,9 @@ export function SpendingView({
   }))
 
   return (
-    <div className="grid gap-x-10 gap-y-8 pt-6 animate-fade-in xl:grid-cols-2">
+    <div className="grid gap-x-8 gap-y-8 animate-fade-in @min-[760px]:grid-cols-2">
       <Section title="Cash flow" subtitle="Last 6 months" actions={<Legend />}>
-        <CashflowChart months={months} currency={currency} />
+        <CashflowChart months={months} currency={currency} height={210} onMonth={onMonth} />
       </Section>
       <Section
         title="Where it went"
@@ -93,16 +99,14 @@ export function SpendingView({
           <RankedRows
             rows={categoryRows}
             currency={currency}
-            active={activeCategory}
-            onPick={(id) => onCategory(activeCategory === id ? undefined : id)}
+            onPick={onCategory}
             empty="No spending recorded yet this month."
-            showShare
+            shareTotal={categories.reduce((total, row) => total + row.spentCents, 0)}
           />
         ) : (
           <RankedRows
             rows={merchantRows}
             currency={currency}
-            active={activeSearch || undefined}
             onPick={onCounterparty}
             empty="No spending recorded yet this month."
           />
@@ -116,12 +120,10 @@ export function SpendingView({
 export function RecurringView({
   recurring,
   currency,
-  activeSearch,
   onCounterparty
 }: {
   recurring: RecurringItem[]
   currency: string
-  activeSearch: string
   onCounterparty: (name: string) => void
 }): React.JSX.Element {
   const [now] = useState(() => Date.now())
@@ -144,7 +146,7 @@ export function RecurringView({
   }))
 
   return (
-    <div className="pt-6 animate-fade-in">
+    <div className="animate-fade-in">
       <Section
         title="Recurring"
         subtitle={
@@ -161,7 +163,6 @@ export function RecurringView({
         <RankedRows
           rows={recurringRows}
           currency={currency}
-          active={activeSearch || undefined}
           onPick={onCounterparty}
           empty="Needs at least three regular payments to the same counterparty."
         />

@@ -15,26 +15,23 @@ export type RankedRow = {
 
 /**
  * Ranked list where each row carries a hairline proportional bar underneath.
- * Clicking a row filters the ledger; the active row is highlighted.
+ * Clicking a row opens the matching transactions.
  */
 export function RankedRows({
   rows,
   currency,
-  active,
   onPick,
   empty,
-  showShare
+  shareTotal
 }: {
   rows: RankedRow[]
   currency: string
-  active?: string
   onPick: (id: string) => void
   empty: string
-  showShare?: boolean
+  shareTotal?: number
 }): React.JSX.Element {
   if (rows.length === 0) return <p className="py-2 text-xs text-muted-foreground">{empty}</p>
   const max = Math.max(...rows.map((r) => r.cents))
-  const total = rows.reduce((a, r) => a + r.cents, 0)
   return (
     <ol className="-mx-2">
       {rows.map((r, i) => (
@@ -43,11 +40,9 @@ export function RankedRows({
             type="button"
             disabled={r.disabled}
             onClick={() => onPick(r.id)}
-            data-active={active === r.id}
             className={cn(
               'group block w-full rounded-md px-2 py-1.5 text-left transition-colors',
-              'hover:bg-accent/70 disabled:cursor-default disabled:hover:bg-transparent',
-              'data-[active=true]:bg-accent'
+              'hover:bg-accent/70 disabled:cursor-default disabled:hover:bg-transparent'
             )}
           >
             <div className="flex items-center gap-2 text-xs">
@@ -67,13 +62,13 @@ export function RankedRows({
                 <span className="num w-12 shrink-0 text-right text-[10px] text-muted-foreground/70">
                   {r.meta}
                 </span>
-              ) : showShare ? (
+              ) : shareTotal !== undefined ? (
                 <span className="num w-8 shrink-0 text-right text-[10px] text-muted-foreground/70">
-                  {total ? Math.round((r.cents / total) * 100) : 0}%
+                  {shareTotal ? Math.round((r.cents / shareTotal) * 100) : 0}%
                 </span>
               ) : null}
             </div>
-            <div className="bar-track mt-1.5 ml-[14px]">
+            <div className="bar-track mt-1.5">
               <div
                 className="bar-fill"
                 style={{

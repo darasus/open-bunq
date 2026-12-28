@@ -14,7 +14,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { categoryColor } from '@/lib/category-colors'
 import { formatLongDate, formatTime } from '@/lib/dates'
-import { formatIban, formatMoney } from '@/lib/format'
+import { errorMessage, formatIban, formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 function Field({
@@ -63,7 +63,7 @@ export function TransactionPanel({
   return (
     <aside
       key={tx.id}
-      className="flex h-full w-[360px] shrink-0 flex-col border-l border-border/60 bg-background animate-slide-in-right"
+      className="flex h-full w-[clamp(312px,32vw,360px)] shrink-0 flex-col border-l border-border/60 bg-background animate-slide-in-right"
       aria-label="Transaction details"
     >
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border/60 px-3">
@@ -106,7 +106,9 @@ export function TransactionPanel({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-8">
-        <div className="text-[15px] font-semibold tracking-tight">{tx.counterpartyName || '—'}</div>
+        <div className="break-words text-[15px] font-semibold tracking-tight">
+          {tx.counterpartyName || '—'}
+        </div>
         <div
           className={cn(
             'display mt-2 text-[28px] leading-none font-semibold',
@@ -163,6 +165,11 @@ export function TransactionPanel({
                 {categoryLabel(tx.category)}
               </span>
             )}
+            {setCategory.isError && (
+              <p role="alert" className="text-destructive">
+                {errorMessage(setCategory.error)}
+              </p>
+            )}
             {canRecategorise ? (
               <p className="mt-1 text-[11px] text-muted-foreground/70">
                 Applies to every payment with this counterparty.
@@ -199,11 +206,11 @@ export function TransactionPanel({
           <Button
             variant="outline"
             size="sm"
-            className="mt-5 h-7 gap-2 text-xs"
+            className="mt-5 h-7 max-w-full gap-2 text-xs"
             onClick={() => onFilterCounterparty(tx.counterpartyName)}
           >
             <Filter className="size-3.5" />
-            All payments with {tx.counterpartyName}
+            <span className="truncate">All payments with {tx.counterpartyName}</span>
           </Button>
         ) : null}
       </div>
