@@ -7,7 +7,7 @@ import {
   IPC,
   type AccountLabel,
   type AiStatus,
-  type AnalysisScope,
+  type OverviewScope,
   type CategorizationStatus,
   type ChatEvent,
   type AppInfo,
@@ -32,7 +32,7 @@ import { deleteAllSecrets, deleteSecret, setSecret } from './keychain'
 import { openAppLink } from './links'
 import { allowedHosts } from './network'
 import { updater } from './updater'
-import { listAccounts, listTransactions, setAccountLabel } from './queries'
+import { listAccounts, listTransactions, transactionCurrencies, setAccountLabel } from './queries'
 import {
   balanceHistory,
   categorySummary,
@@ -242,10 +242,24 @@ export function registerIpc(): void {
     if (label !== 'personal' && label !== 'business') throw new Error('Invalid label')
     setAccountLabel(input.accountId, label)
   })
+  const scopeOf = ({ scope }: { scope?: OverviewScope }): OverviewScope => ({
+    accountId: typeof scope?.accountId === 'number' ? scope.accountId : undefined,
+    label: scope?.label === 'personal' || scope?.label === 'business' ? scope.label : undefined,
+    currency:
+      typeof scope?.currency === 'string' && /^[A-Z]{3}$/.test(scope.currency)
+        ? scope.currency
+        : undefined
+  })
+  ipcMain.handle(IPC.transactions.currencies, (_event, scope) =>
+    transactionCurrencies(scopeOf({ scope }))
+  )
   ipcMain.handle(IPC.transactions.list, (_event, query: TransactionQuery) =>
     listTransactions({
-      accountId: typeof query?.accountId === 'number' ? query.accountId : undefined,
-      label: query?.label === 'personal' || query?.label === 'business' ? query.label : undefined,
+      ...scopeOf({ scope: query }),
+      flow: ['income', 'spending', 'external', 'transfers'].includes(query?.flow ?? '')
+        ? query.flow
+        : undefined,
+      counterparty: typeof query?.counterparty === 'string' ? query.counterparty : undefined,
       search:
         typeof query?.search === 'string' && query.search.trim() ? query.search.trim() : undefined,
       from: typeof query?.from === 'number' ? query.from : undefined,
@@ -347,7 +361,7 @@ export function registerIpc(): void {
   }))
   ipcMain.handle(
     IPC.categories.summary,
-    (_event, input: { scope: AnalysisScope; from: number; to: number }) =>
+    (_event, input: { scope: OverviewScope; from: number; to: number }) =>
       categorySummary(scopeOf(input), Number(input?.from) || 0, Number(input?.to) || Date.now())
   )
   ipcMain.handle(
@@ -378,31 +392,24 @@ export function registerIpc(): void {
   })
   ipcMain.handle(
     IPC.analysis.recurring,
-    (_event, input: { scope: AnalysisScope; months: number }) =>
+    (_event, input: { scope: OverviewScope; months: number }) =>
       findRecurring(scopeOf(input), Math.min(Math.max(Number(input?.months) || 6, 2), 24))
   )
-  ipcMain.handle(IPC.analysis.insights, (_event, input: { scope: AnalysisScope }) =>
+  ipcMain.handle(IPC.analysis.insights, (_event, input: { scope: OverviewScope }) =>
     insights(scopeOf(input))
   )
 
-  const scopeOf = (input: { scope?: AnalysisScope }): AnalysisScope => ({
-    accountId: typeof input?.scope?.accountId === 'number' ? input.scope.accountId : undefined,
-    label:
-      input?.scope?.label === 'personal' || input?.scope?.label === 'business'
-        ? input.scope.label
-        : undefined
-  })
-  ipcMain.handle(IPC.analysis.monthly, (_event, input: { scope: AnalysisScope; months: number }) =>
+  ipcMain.handle(IPC.analysis.monthly, (_event, input: { scope: OverviewScope; months: number }) =>
     monthlySummary(scopeOf(input), Math.min(Math.max(Number(input?.months) || 6, 1), 36))
   )
   ipcMain.handle(
     IPC.analysis.balanceHistory,
-    (_event, input: { scope: AnalysisScope; days: number }) =>
+    (_event, input: { scope: OverviewScope; days: number }) =>
       balanceHistory(scopeOf(input), Math.min(Math.max(Number(input?.days) || 30, 2), 730))
   )
   ipcMain.handle(
     IPC.analysis.topCounterparties,
-    (_event, input: { scope: AnalysisScope; month: string; limit: number }) => {
+    (_event, input: { scope: OverviewScope; month: string; limit: number }) => {
       if (!/^\d{4}-\d{2}$/.test(String(input?.month))) throw new Error('month must be YYYY-MM')
       return topCounterparties(scopeOf(input), input.month, Number(input?.limit) || 8)
     }

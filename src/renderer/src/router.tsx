@@ -19,7 +19,13 @@ const rootRoute = createRootRoute({ component: AppShell })
 /** Account scope lives in the URL so the sidebar and the overview agree on it. */
 export type OverviewSearch = { account?: number; scope?: 'personal' | 'business' }
 
-export const OVERVIEW_TABS = ['transactions', 'spending', 'recurring', 'insights'] as const
+export const OVERVIEW_TABS = [
+  'summary',
+  'transactions',
+  'spending',
+  'recurring',
+  'insights'
+] as const
 export type OverviewTab = (typeof OVERVIEW_TABS)[number]
 
 const overviewRoute = createRoute({

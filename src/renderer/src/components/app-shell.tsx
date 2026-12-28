@@ -133,16 +133,25 @@ function AccountsGroup(): React.JSX.Element | null {
   const navigate = useNavigate()
   const { account, scope } = useOverviewScope()
 
+  const tab = useRouterState({
+    select: (state) =>
+      state.location.pathname === '/'
+        ? (state.location.search as { tab?: import('../router').OverviewTab }).tab
+        : undefined
+  })
   const active = (accounts.data ?? []).filter((a) => a.status === 'ACTIVE')
-  if (active.length === 0) return null
+  if (!status.data?.connected || active.length === 0) return null
   const labels: AccountLabel[] = ['personal', 'business']
   const hasBoth = new Set(active.map((a) => a.label)).size > 1
 
   const goAccount = (id: number): void => {
-    void navigate({ to: '/', search: account === id ? {} : { account: id } })
+    void navigate({ to: '/', search: { tab, account: account === id ? undefined : id } })
   }
   const goScope = (label: AccountLabel): void => {
-    void navigate({ to: '/', search: scope === label && !account ? {} : { scope: label } })
+    void navigate({
+      to: '/',
+      search: { tab, scope: scope === label && !account ? undefined : label }
+    })
   }
 
   return (
@@ -400,7 +409,9 @@ function StatusCard(): React.JSX.Element {
           <Lock className="size-3 text-positive" strokeWidth={2} />
         </span>
         <span className="min-w-0 flex-1 truncate">
-          <span className="text-foreground/85 group-hover:text-foreground">Local only</span>
+          <span className="text-foreground/85 group-hover:text-foreground">
+            Data stored locally
+          </span>
           <span className="text-muted-foreground/50"> · </span>
           No server
         </span>

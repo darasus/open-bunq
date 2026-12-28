@@ -59,9 +59,9 @@ describe('findRecurring', () => {
       monthlyCents: 1599,
       payments: 4
     })
-    // Seeds fall on local calendar days, so a clock change between payments skews the average gap.
-    const drift = item.nextExpectedAt - (item.lastPaidAt + 30 * DAY)
-    expect(Math.abs(drift)).toBeLessThanOrEqual(DAY / 24)
+    const next = new Date(item.lastPaidAt)
+    next.setDate(next.getDate() + 30)
+    expect(item.nextExpectedAt).toBe(next.getTime())
   })
 
   it('tolerates small amount and date jitter', () => {

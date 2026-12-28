@@ -1,24 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
-import type { AnalysisScope } from '@shared/ipc'
+import type { OverviewScope } from '@shared/ipc'
 
 /** All analysis queries share this prefix so a finished sync can invalidate them together. */
 export const analysisKey = ['analysis'] as const
 
-export function useMonthly(scope: AnalysisScope, months = 6) {
+export function useMonthly(scope: OverviewScope, months = 6) {
   return useQuery({
     queryKey: [...analysisKey, 'monthly', scope, months],
     queryFn: () => window.openbunq.analysis.monthly({ scope, months })
   })
 }
 
-export function useBalanceHistory(scope: AnalysisScope, days = 90) {
+export function useBalanceHistory(scope: OverviewScope, days = 90) {
   return useQuery({
     queryKey: [...analysisKey, 'balance', scope, days],
     queryFn: () => window.openbunq.analysis.balanceHistory({ scope, days })
   })
 }
 
-export function useTopCounterparties(scope: AnalysisScope, month: string, limit = 8) {
+export function useTopCounterparties(scope: OverviewScope, month: string, limit = 8) {
   return useQuery({
     queryKey: [...analysisKey, 'top', scope, month, limit],
     queryFn: () => window.openbunq.analysis.topCounterparties({ scope, month, limit })
@@ -37,21 +37,21 @@ export function monthLabel(key: string, style: 'short' | 'long' = 'short'): stri
   }).format(new Date(year, month - 1, 1))
 }
 
-export function useCategorySummary(scope: AnalysisScope, from: number, to: number) {
+export function useCategorySummary(scope: OverviewScope, from: number, to: number) {
   return useQuery({
     queryKey: [...analysisKey, 'categories', scope, from, to],
     queryFn: () => window.openbunq.categories.summary({ scope, from, to })
   })
 }
 
-export function useRecurring(scope: AnalysisScope, months = 6) {
+export function useRecurring(scope: OverviewScope, months = 6) {
   return useQuery({
     queryKey: [...analysisKey, 'recurring', scope, months],
     queryFn: () => window.openbunq.analysis.recurring({ scope, months })
   })
 }
 
-export function useInsights(scope: AnalysisScope) {
+export function useInsights(scope: OverviewScope) {
   return useQuery({
     queryKey: [...analysisKey, 'insights', scope],
     queryFn: () => window.openbunq.analysis.insights({ scope })

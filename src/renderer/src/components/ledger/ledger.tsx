@@ -1,21 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { Loader2, Search, X } from 'lucide-react'
-import type { AccountRow, TransactionRow as Tx } from '@shared/ipc'
-import { CATEGORIES, categoryLabel } from '@shared/categories'
-import { PERIODS, type LedgerFilters } from '@/components/ledger/filters'
+import { Loader2 } from 'lucide-react'
+import type { AccountRow, TransactionPage, TransactionRow as Tx } from '@shared/ipc'
+import type { LedgerFilters } from '@/components/ledger/filters'
 import { TransactionRow, gridCols } from '@/components/ledger/transaction-row'
-import { Segmented } from '@/components/segmented'
+import { LedgerToolbar } from './toolbar'
 import { Button } from '@/components/ui/button'
-import { Kbd } from '@/components/ui/kbd'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import { dayKey, dayLabel } from '@/lib/dates'
-import { formatMoney } from '@/lib/format'
+import { errorMessage, formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 type Group = { key: string; label: string; net: number; rows: Tx[] }
@@ -42,6 +33,9 @@ function groupByDay(rows: Tx[]): Group[] {
 export function Ledger({
   rows,
   total,
+  totals,
+  error,
+  onRetry,
   accounts,
   showAccount,
   currency,
@@ -57,6 +51,9 @@ export function Ledger({
 }: {
   rows: Tx[]
   total: number
+  totals: TransactionPage['totals']
+  error: Error | null
+  onRetry: () => void
   accounts: AccountRow[]
   showAccount: boolean
   currency: string
@@ -80,7 +77,7 @@ export function Ledger({
   // Load the next page as the end of the list scrolls into view.
   useEffect(() => {
     const el = sentinel.current
-    if (!el || !hasMore) return
+    if (!el || !hasMore || error) return
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting) && !fetchingMore) onMore()
@@ -89,111 +86,73 @@ export function Ledger({
     )
     io.observe(el)
     return () => io.disconnect()
-  }, [hasMore, fetchingMore, onMore])
+  }, [hasMore, fetchingMore, onMore, error])
 
-  const hasFilter = filters.search || filters.category
-
+  const net = totals ? totals.incomeCents - totals.spendingCents : 0
   return (
-    <section className="animate-fade-in">
-      {/* The overview's Transactions tab carries the title and count; this row is the filters. */}
-      <div className="flex h-10 items-center gap-3 border-b border-border/60">
-        <div className="ml-auto flex items-center gap-2">
-          <label className="group flex h-7 w-60 items-center gap-2 rounded-md border border-transparent px-2 text-xs transition-colors focus-within:border-input focus-within:bg-input/20 hover:bg-accent/60">
-            <Search className="size-3.5 shrink-0 text-muted-foreground" />
-            <input
-              id="ledger-search"
-              value={filters.search}
-              onChange={(e) => onFilters({ ...filters, search: e.target.value })}
-              placeholder="Filter transactions"
-              className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground/70"
-              spellCheck={false}
-            />
-            {filters.search ? (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => onFilters({ ...filters, search: '' })}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </button>
-            ) : (
-              <Kbd className="h-4 min-w-4 bg-transparent px-0 text-[10px] text-muted-foreground/50 group-focus-within:hidden">
-                /
-              </Kbd>
-            )}
-          </label>
-          <Select
-            value={filters.category ?? 'all'}
-            onValueChange={(value) =>
-              onFilters({ ...filters, category: value === 'all' ? undefined : value })
-            }
-          >
-            <SelectTrigger
-              size="sm"
-              aria-label="Filter by category"
-              className={cn(
-                'h-7 gap-1.5 border-transparent bg-transparent px-2 text-xs shadow-none hover:bg-accent/60 dark:bg-transparent dark:hover:bg-accent/60',
-                filters.category && 'text-foreground'
-              )}
-            >
-              <SelectValue placeholder="All categories" />
-            </SelectTrigger>
-            <SelectContent align="end">
-              <SelectItem value="all">All categories</SelectItem>
-              {CATEGORIES.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Segmented
-            value={filters.period}
-            onChange={(period) => onFilters({ ...filters, period })}
-            options={PERIODS}
-            aria-label="Period"
-          />
+    <section className="min-w-0 animate-fade-in">
+      <LedgerToolbar filters={filters} onChange={onFilters} />
+      {error && (
+        <div role="alert" className="my-4 flex items-center gap-3 text-xs text-destructive">
+          {errorMessage(error)}{' '}
+          <Button variant="outline" size="xs" onClick={onRetry}>
+            Retry
+          </Button>
         </div>
-      </div>
-
-      {hasFilter ? (
-        <div className="flex h-8 items-center gap-2 border-b border-border/60 text-xs text-muted-foreground">
-          <span>Showing</span>
-          {filters.category ? (
-            <Chip
-              label={categoryLabel(filters.category)}
-              onClear={() => onFilters({ ...filters, category: undefined })}
-            />
-          ) : null}
-          {filters.search ? (
-            <Chip
-              label={`“${filters.search}”`}
-              onClear={() => onFilters({ ...filters, search: '' })}
-            />
-          ) : null}
-          <button
-            type="button"
-            className="ml-auto text-muted-foreground hover:text-foreground"
-            onClick={() => onFilters({ ...filters, search: '', category: undefined })}
-          >
-            Clear
-          </button>
-        </div>
-      ) : null}
-
+      )}
       <div
-        className={cn(
-          'eyebrow grid h-8 items-center px-5 text-[10.5px] text-muted-foreground/70',
-          gridCols(showAccount)
-        )}
-        role="row"
+        className="my-4 grid min-h-12 grid-cols-2 items-center gap-x-4 gap-y-2 border-b pb-4 @min-[540px]:flex @min-[640px]:gap-x-6"
+        aria-live="polite"
       >
-        <span>Time</span>
+        {!loading && !error && (
+          <>
+            <div className="mr-auto">
+              <div className="eyebrow">Transactions</div>
+              <div className="num mt-1 text-base font-semibold @min-[540px]:text-lg">
+                {total.toLocaleString('nl-NL')}
+              </div>
+            </div>
+            {totals && filters.flow !== 'transfers' && (
+              <>
+                <div>
+                  <div className="eyebrow">Income</div>
+                  <div className="num mt-1 text-base font-semibold @min-[540px]:text-lg text-positive">
+                    {formatMoney(totals.incomeCents, currency)}
+                  </div>
+                </div>
+                <div>
+                  <div className="eyebrow">Spending</div>
+                  <div className="num mt-1 text-base font-semibold @min-[540px]:text-lg">
+                    {formatMoney(totals.spendingCents, currency)}
+                  </div>
+                </div>
+                <div>
+                  <div className="eyebrow">Net</div>
+                  <div
+                    className={cn(
+                      'num mt-1 text-base font-semibold @min-[540px]:text-lg',
+                      net < 0 && 'text-negative'
+                    )}
+                  >
+                    {formatMoney(net, currency)}
+                  </div>
+                </div>
+              </>
+            )}
+            {filters.flow === 'transfers' && (
+              <span className="col-span-2 text-xs text-muted-foreground">
+                Own transfers are excluded from income and spending.
+              </span>
+            )}
+          </>
+        )}
+      </div>
+      <div className={cn('eyebrow grid h-7 items-center text-[10.5px]', gridCols(showAccount))}>
+        <span className="hidden @min-[430px]:block">Time</span>
         <span>Counterparty</span>
-        <span>Description</span>
-        <span>Category</span>
-        {showAccount ? <span>Account</span> : null}
+        <span className="hidden @min-[660px]:block">Description</span>
+        <span className="hidden @min-[510px]:block">Category</span>
+        {showAccount && <span className="hidden @min-[820px]:block">Account</span>}
         <span className="text-right">Amount</span>
       </div>
 
@@ -208,21 +167,23 @@ export function Ledger({
           ))}
         </div>
       ) : rows.length === 0 ? (
-        <div className="py-16 text-center">
-          <div className="text-sm font-medium">
-            {syncing ? 'Syncing transactions' : 'No transactions match'}
+        error ? null : (
+          <div className="py-16 text-center">
+            <div className="text-sm font-medium">
+              {syncing ? 'Syncing transactions' : 'No transactions match'}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {syncing
+                ? 'New payments will appear here as they land.'
+                : 'Try another search, payment type, category or period.'}
+            </p>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {syncing
-              ? 'New payments will appear here as they land.'
-              : 'Try another search, category, or period.'}
-          </p>
-        </div>
+        )
       ) : (
-        <div role="table" className="-mx-5">
-          {groups.map((g) => (
+        <div role="table" className="-mx-3">
+          {groups.map((g, index) => (
             <div key={g.key} role="rowgroup">
-              <div className="sticky top-0 z-10 flex h-8 items-center justify-between border-b border-border/60 bg-background/95 px-5 backdrop-blur-sm">
+              <div className="sticky top-0 z-10 flex h-8 items-center justify-between border-b border-border/60 bg-background/95 px-3 backdrop-blur-sm">
                 <span className="text-xs font-medium text-foreground/80">{g.label}</span>
                 <span
                   className={cn(
@@ -230,8 +191,14 @@ export function Ledger({
                     g.net > 0 && 'text-positive/80'
                   )}
                 >
-                  {g.net > 0 ? '+' : ''}
-                  {formatMoney(g.net, currency)}
+                  {hasMore && index === groups.length - 1 ? (
+                    '…'
+                  ) : filters.flow === 'transfers' ? null : (
+                    <>
+                      {g.net > 0 ? '+' : ''}
+                      {formatMoney(g.net, currency)}
+                    </>
+                  )}
                 </span>
               </div>
               {g.rows.map((tx) => (
@@ -250,7 +217,7 @@ export function Ledger({
             ref={sentinel}
             className="flex h-12 items-center justify-center text-xs text-muted-foreground"
           >
-            {fetchingMore ? (
+            {error ? null : fetchingMore ? (
               <Loader2 className="size-3.5 animate-spin" />
             ) : hasMore ? (
               <Button variant="ghost" size="xs" onClick={onMore} className="text-muted-foreground">
@@ -265,21 +232,5 @@ export function Ledger({
         </div>
       )}
     </section>
-  )
-}
-
-function Chip({ label, onClear }: { label: string; onClear: () => void }): React.JSX.Element {
-  return (
-    <span className="inline-flex h-5 items-center gap-1 rounded-md bg-accent px-1.5 text-foreground">
-      <span className="max-w-48 truncate">{label}</span>
-      <button
-        type="button"
-        onClick={onClear}
-        aria-label={`Remove ${label}`}
-        className="text-muted-foreground hover:text-foreground"
-      >
-        <X className="size-3" />
-      </button>
-    </span>
   )
 }

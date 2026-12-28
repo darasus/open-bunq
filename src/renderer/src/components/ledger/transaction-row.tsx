@@ -9,9 +9,13 @@ import { cn } from '@/lib/utils'
 
 /** Column template shared by the rows and the header so everything lines up. */
 export function gridCols(showAccount: boolean): string {
-  return showAccount
-    ? 'grid-cols-[52px_minmax(150px,1fr)_minmax(0,1.5fr)_150px_140px_120px]'
-    : 'grid-cols-[52px_minmax(150px,1fr)_minmax(0,1.5fr)_150px_120px]'
+  return cn(
+    'grid-cols-[minmax(0,1fr)_auto]',
+    '@min-[430px]:grid-cols-[48px_minmax(0,1fr)_110px]',
+    '@min-[510px]:grid-cols-[48px_minmax(0,1fr)_130px_110px]',
+    '@min-[660px]:grid-cols-[48px_minmax(0,1fr)_minmax(0,1.1fr)_140px_110px]',
+    showAccount && '@min-[820px]:grid-cols-[48px_minmax(0,1fr)_minmax(0,1.2fr)_140px_120px_120px]'
+  )
 }
 
 export function TransactionRow({
@@ -37,16 +41,25 @@ export function TransactionRow({
     <div
       ref={ref}
       role="row"
-      tabIndex={-1}
+      aria-selected={selected}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect()
+        }
+      }}
       data-selected={selected}
       onClick={onSelect}
       className={cn(
         // scroll-mt keeps a keyboard-selected row clear of the pinned day header above it.
-        'row grid h-9 scroll-mt-8 cursor-default px-5 text-[13px]',
+        'row grid h-10 scroll-mt-8 cursor-default rounded-md px-3 focus-visible:outline-2 text-[13px]',
         gridCols(showAccount)
       )}
     >
-      <span className="num text-[11px] text-muted-foreground/70">{formatTime(tx.createdAt)}</span>
+      <span className="num hidden @min-[430px]:block text-[11px] text-muted-foreground">
+        {formatTime(tx.createdAt)}
+      </span>
       <span className="flex min-w-0 items-center gap-1.5 pr-3">
         <span className="truncate font-medium text-foreground/95">
           {tx.counterpartyName || '—'}
@@ -58,8 +71,10 @@ export function TransactionRow({
           />
         ) : null}
       </span>
-      <span className="truncate pr-3 text-xs text-muted-foreground">{tx.description}</span>
-      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span className="hidden @min-[660px]:block truncate pr-3 text-xs text-muted-foreground">
+        {tx.description}
+      </span>
+      <span className="hidden @min-[510px]:flex min-w-0 items-center gap-1.5 pr-2 text-xs text-muted-foreground">
         <span
           className="size-1.5 shrink-0 rounded-full"
           style={{ background: categoryColor(tx.category) }}
@@ -67,7 +82,9 @@ export function TransactionRow({
         <span className="truncate">{categoryLabel(tx.category)}</span>
       </span>
       {showAccount ? (
-        <span className="truncate pr-3 text-xs text-muted-foreground">{accountName ?? ''}</span>
+        <span className="hidden @min-[820px]:block truncate pr-3 text-xs text-muted-foreground">
+          {accountName ?? ''}
+        </span>
       ) : null}
       <span
         className={cn(

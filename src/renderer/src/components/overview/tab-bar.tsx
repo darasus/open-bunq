@@ -28,7 +28,7 @@ export function TabBar<T extends string>({
   }
   return (
     <div className={cn('flex h-10 items-end border-b border-border/60', className)}>
-      <div role="tablist" onKeyDown={onKeyDown} className="flex h-10 items-end gap-5">
+      <div role="tablist" onKeyDown={onKeyDown} className="flex h-10 items-end gap-3 lg:gap-5">
         {tabs.map((t) => {
           const active = t.value === value
           return (
@@ -41,15 +41,15 @@ export function TabBar<T extends string>({
               tabIndex={active ? 0 : -1}
               onClick={() => onChange(t.value)}
               className={cn(
-                '-mb-px flex h-10 items-center gap-1.5 border-b-2 text-[13px] transition-colors outline-none focus-visible:text-foreground',
+                '-mb-px flex h-10 items-center gap-1.5 border-b-2 text-xs lg:text-[13px] transition-colors outline-none focus-visible:text-foreground',
                 active
-                  ? 'border-foreground font-medium text-foreground'
+                  ? 'border-blue font-medium text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
               )}
             >
               {t.label}
               {t.count != null ? (
-                <span className="num text-[11px] text-muted-foreground/70">
+                <span className="num hidden lg:inline text-[11px] text-muted-foreground/70">
                   {t.count.toLocaleString('nl-NL')}
                 </span>
               ) : null}

@@ -1,4 +1,5 @@
-import type { MonthSummary, RecurringItem } from '@shared/ipc'
+import { ChevronRight } from 'lucide-react'
+import type { MonthSummary, RecurringItem, TransactionFlow } from '@shared/ipc'
 import { Delta } from '@/components/delta'
 import { monthLabel } from '@/hooks/use-analysis'
 import { formatMoney } from '@/lib/format'
@@ -8,26 +9,40 @@ function Stat({
   label,
   value,
   foot,
-  tone
+  tone,
+  onClick
 }: {
   label: string
   value: string
   foot: React.ReactNode
   tone?: 'negative'
+  onClick?: () => void
 }): React.JSX.Element {
+  const Element = onClick ? 'button' : 'div'
   return (
-    <div className="min-w-0 px-5 py-3.5 first:pl-0 last:pr-0">
-      <div className="eyebrow">{label}</div>
+    <Element
+      onClick={onClick}
+      className={cn(
+        'group min-w-0 px-4 py-4 text-left',
+        onClick && 'transition-colors hover:bg-accent/70 focus-visible:bg-accent'
+      )}
+    >
+      <div className="eyebrow flex items-center justify-between">
+        {label}
+        {onClick && (
+          <ChevronRight className="size-3.5 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-blue" />
+        )}
+      </div>
       <div
         className={cn(
-          'num mt-1 text-lg leading-none font-semibold',
+          'num mt-2 text-xl leading-none font-semibold',
           tone === 'negative' && 'text-negative'
         )}
       >
         {value}
       </div>
       <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">{foot}</div>
-    </div>
+    </Element>
   )
 }
 
@@ -35,8 +50,12 @@ function Stat({
 export function StatsStrip({
   months,
   recurring,
+  onPick,
+  onRecurring,
   currency
 }: {
+  onRecurring: () => void
+  onPick: (flow: TransactionFlow) => void
   months: MonthSummary[]
   recurring: RecurringItem[]
   currency: string
@@ -67,25 +86,29 @@ export function StatsStrip({
     )
 
   return (
-    <div className="grid grid-cols-4 divide-x divide-border/60 border-y border-border/60 animate-fade-up [animation-delay:60ms]">
+    <div className="grid grid-cols-2 @min-[680px]:grid-cols-4 [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+2)]:border-b @min-[680px]:[&>*:nth-child(-n+2)]:border-b-0 @min-[680px]:[&>*:nth-child(2)]:border-r overflow-hidden rounded-xl border bg-card animate-fade-up [animation-delay:60ms]">
       <Stat
         label="Income"
+        onClick={() => onPick('income')}
         value={formatMoney(current.incomeCents, currency)}
         foot={compare('incomeCents', true)}
       />
       <Stat
         label="Spending"
+        onClick={() => onPick('spending')}
         value={formatMoney(current.spendingCents, currency)}
         foot={compare('spendingCents', false)}
       />
       <Stat
         label="Net"
+        onClick={() => onPick('external')}
         value={formatMoney(current.netCents, currency)}
         tone={current.netCents < 0 ? 'negative' : undefined}
         foot={compare('netCents', true)}
       />
       <Stat
         label="Recurring"
+        onClick={onRecurring}
         value={recurring.length === 0 ? '—' : formatMoney(monthly, currency)}
         foot={
           recurring.length === 0 ? (

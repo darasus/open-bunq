@@ -1,5 +1,11 @@
-import { and, desc, eq, gte, inArray, like, lt, or, sql, type SQL } from 'drizzle-orm'
-import type { AccountLabel, AccountRow, TransactionQuery, TransactionRow } from '../shared/ipc'
+import { and, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm'
+import type {
+  AccountLabel,
+  AccountRow,
+  AnalysisScope,
+  TransactionQuery,
+  TransactionPage
+} from '../shared/ipc'
 import { getDb } from './db'
 import { account, counterparty, transaction } from './db/schema'
 
@@ -32,10 +38,22 @@ export function setAccountLabel(accountId: number, label: AccountLabel): void {
     .run()
 }
 
-export function listTransactions(query: TransactionQuery): {
-  rows: TransactionRow[]
-  total: number
-} {
+export function transactionCurrencies(scope: AnalysisScope): string[] {
+  return getDb()
+    .selectDistinct({ currency: transaction.currency })
+    .from(transaction)
+    .innerJoin(account, eq(account.id, transaction.accountId))
+    .where(
+      and(
+        scope.accountId ? eq(account.id, scope.accountId) : undefined,
+        scope.label ? eq(account.label, scope.label) : undefined
+      )
+    )
+    .all()
+    .map((row) => row.currency)
+}
+
+export function listTransactions(query: TransactionQuery): TransactionPage {
   const db = getDb()
   const filters: SQL[] = []
   if (query.accountId) filters.push(eq(transaction.accountId, query.accountId))
@@ -47,28 +65,26 @@ export function listTransactions(query: TransactionQuery): {
       )
     )
   }
+  const internal = sql`COALESCE(${transaction.counterpartyIban} IN (SELECT iban FROM account WHERE iban IS NOT NULL), 0)`
+  const category = sql<string>`CASE WHEN ${internal} THEN 'transfers' ELSE COALESCE(${counterparty.category}, 'other') END`
+  if (query.currency) filters.push(eq(transaction.currency, query.currency))
+  if (query.counterparty !== undefined)
+    filters.push(eq(transaction.counterpartyName, query.counterparty))
   if (query.search) {
-    const pattern = `%${query.search.replace(/[%_]/g, '')}%`
-    filters.push(
-      or(like(transaction.counterpartyName, pattern), like(transaction.description, pattern))!
-    )
+    // Literal substring search, including merchant names containing % and _.
+    filters.push(sql`(instr(lower(${transaction.counterpartyName}), lower(${query.search})) > 0
+      OR instr(lower(${transaction.description}), lower(${query.search})) > 0)`)
   }
-  if (query.category) {
-    filters.push(
-      query.category === 'transfers'
-        ? sql`${transaction.counterpartyIban} IN (SELECT iban FROM account WHERE iban IS NOT NULL)`
-        : query.category === 'other'
-          ? sql`COALESCE(${counterparty.category}, 'other') = 'other' AND (${transaction.counterpartyIban} IS NULL OR ${transaction.counterpartyIban} NOT IN (SELECT iban FROM account WHERE iban IS NOT NULL))`
-          : sql`${counterparty.category} = ${query.category}`
-    )
+  if (query.category) filters.push(eq(category, query.category))
+  if (query.flow === 'transfers') filters.push(internal)
+  else if (query.flow) {
+    filters.push(sql`NOT ${internal}`)
+    if (query.flow === 'income') filters.push(sql`${transaction.amountCents} > 0`)
+    if (query.flow === 'spending') filters.push(sql`${transaction.amountCents} < 0`)
   }
-  if (query.from) filters.push(gte(transaction.createdAt, query.from))
-  if (query.to) filters.push(lt(transaction.createdAt, query.to))
-  const where = filters.length > 0 ? and(...filters) : undefined
-  const ownIbans = db
-    .select({ iban: account.iban })
-    .from(account)
-    .where(sql`${account.iban} IS NOT NULL`)
+  if (query.from !== undefined) filters.push(gte(transaction.createdAt, query.from))
+  if (query.to !== undefined) filters.push(lt(transaction.createdAt, query.to))
+  const where = and(...filters)
   const limit = Math.min(Math.max(query.limit, 1), 500)
 
   const rows = db
@@ -83,8 +99,8 @@ export function listTransactions(query: TransactionQuery): {
       subType: transaction.subType,
       counterpartyName: transaction.counterpartyName,
       counterpartyIban: transaction.counterpartyIban,
-      internal: sql<boolean>`${transaction.counterpartyIban} IN ${ownIbans}`.mapWith(Boolean),
-      category: sql<string>`CASE WHEN ${transaction.counterpartyIban} IN ${ownIbans} THEN 'transfers' ELSE COALESCE(${counterparty.category}, 'other') END`,
+      internal: internal.mapWith(Boolean),
+      category,
       createdAt: transaction.createdAt
     })
     .from(transaction)
@@ -95,12 +111,25 @@ export function listTransactions(query: TransactionQuery): {
     .offset(Math.max(query.offset, 0))
     .all()
 
-  const total =
-    db
-      .select({ count: sql<number>`count(*)` })
-      .from(transaction)
-      .leftJoin(counterparty, eq(counterparty.name, transaction.counterpartyName))
-      .where(where)
-      .get()?.count ?? 0
-  return { rows, total }
+  const summary = db
+    .select({
+      count: sql<number>`count(*)`,
+      ...(query.currency
+        ? {
+            incomeCents: sql<number>`COALESCE(SUM(CASE WHEN NOT ${internal} AND ${transaction.amountCents} > 0 THEN ${transaction.amountCents} END), 0)`,
+            spendingCents: sql<number>`COALESCE(SUM(CASE WHEN NOT ${internal} AND ${transaction.amountCents} < 0 THEN -${transaction.amountCents} END), 0)`
+          }
+        : {})
+    })
+    .from(transaction)
+    .leftJoin(counterparty, eq(counterparty.name, transaction.counterpartyName))
+    .where(where)
+    .get()
+  return {
+    rows,
+    total: summary?.count ?? 0,
+    totals: query.currency
+      ? { incomeCents: summary?.incomeCents ?? 0, spendingCents: summary?.spendingCents ?? 0 }
+      : undefined
+  }
 }

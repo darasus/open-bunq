@@ -8,7 +8,7 @@ import {
   type AccountLabel,
   type AiProviderId,
   type AiTask,
-  type AnalysisScope,
+  type OverviewScope,
   type BunqEnvironment,
   type ChatEvent,
   type OpenBunqApi,
@@ -69,6 +69,7 @@ const api: OpenBunqApi = {
       ipcRenderer.invoke(IPC.accounts.setLabel, input)
   },
   transactions: {
+    currencies: (scope) => ipcRenderer.invoke(IPC.transactions.currencies, scope),
     list: (query: TransactionQuery) => ipcRenderer.invoke(IPC.transactions.list, query)
   },
   ai: {
@@ -119,7 +120,7 @@ const api: OpenBunqApi = {
     createRule: (input: CategoryRuleInput) => ipcRenderer.invoke(IPC.categories.createRule, input),
     deleteRule: (id: number) => ipcRenderer.invoke(IPC.categories.deleteRule, id),
     status: () => ipcRenderer.invoke(IPC.categories.status),
-    summary: (input: { scope: AnalysisScope; from: number; to: number }) =>
+    summary: (input: { scope: OverviewScope; from: number; to: number }) =>
       ipcRenderer.invoke(IPC.categories.summary, input),
     setForCounterparty: (input: { name: string; category: CategoryId }) =>
       ipcRenderer.invoke(IPC.categories.setForCounterparty, input),
@@ -127,14 +128,14 @@ const api: OpenBunqApi = {
   },
   analysis: {
     forecast: (input) => ipcRenderer.invoke(IPC.analysis.forecast, input),
-    recurring: (input: { scope: AnalysisScope; months: number }) =>
+    recurring: (input: { scope: OverviewScope; months: number }) =>
       ipcRenderer.invoke(IPC.analysis.recurring, input),
-    insights: (input: { scope: AnalysisScope }) => ipcRenderer.invoke(IPC.analysis.insights, input),
-    monthly: (input: { scope: AnalysisScope; months: number }) =>
+    insights: (input: { scope: OverviewScope }) => ipcRenderer.invoke(IPC.analysis.insights, input),
+    monthly: (input: { scope: OverviewScope; months: number }) =>
       ipcRenderer.invoke(IPC.analysis.monthly, input),
-    balanceHistory: (input: { scope: AnalysisScope; days: number }) =>
+    balanceHistory: (input: { scope: OverviewScope; days: number }) =>
       ipcRenderer.invoke(IPC.analysis.balanceHistory, input),
-    topCounterparties: (input: { scope: AnalysisScope; month: string; limit: number }) =>
+    topCounterparties: (input: { scope: OverviewScope; month: string; limit: number }) =>
       ipcRenderer.invoke(IPC.analysis.topCounterparties, input)
   }
 }
